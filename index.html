@@ -5,19 +5,21 @@
     <title>بيانات الموظفين</title>
     <style>
         body { font-family: Arial, sans-serif; margin: 20px; }
-        input { padding: 8px; margin-bottom: 15px; width: 250px; }
-        table { width: 100%; border-collapse: collapse; }
-        th, td { border: 1px solid #ddd; padding: 8px; text-align: right; }
+        input { padding: 10px; margin-bottom: 15px; width: 250px; border: 1px solid #ccc; border-radius: 4px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        th, td { border: 1px solid #ddd; padding: 12px; text-align: right; }
         th { background-color: #f4f4f4; }
+        tr:nth-child(even) { background-color: #f9f9f9; }
     </style>
 </head>
 <body>
 
-    <h2>جدول الرواتب</h2>
-    <!-- مربع البحث -->
-    <input type="text" id="searchInput" placeholder="ابحث بكود الموظف..." onkeyup="filterTable()">
+    <h2>جدول الرواتب والموظفين</h2>
 
-    <!-- الجدول -->
+    <!-- حقل البحث -->
+    <input type="text" id="searchInput" onkeyup="filterTable()" placeholder="ابحث بكود الموظف...">
+
+    <!-- جدول البيانات -->
     <table id="employeeTable">
         <thead>
             <tr>
@@ -46,6 +48,14 @@
                 <td>250</td>
                 <td>7750</td>
             </tr>
+            <tr>
+                <td>103</td>
+                <td>سارة حسن</td>
+                <td>5500</td>
+                <td>1200</td>
+                <td>220</td>
+                <td>6920</td>
+            </tr>
         </tbody>
     </table>
 
@@ -57,14 +67,15 @@
             table = document.getElementById("employeeTable");
             tr = table.getElementsByTagName("tr");
 
+            // بنبدأ من 1 عشان نتخطى صف العناوين (th)
             for (i = 1; i < tr.length; i++) {
-                td = tr[i].getElementsByTagName("td")[0];
+                td = tr[i].getElementsByTagName("td")[0]; // العمود الأول هو كود الموظف
                 if (td) {
                     txtValue = td.textContent || td.innerText;
                     if (txtValue.toLowerCase().indexOf(filter) > -1) {
-                        tr[i].style.display = "";
+                        tr[i].style.display = ""; // إظهار الصف لو مطابق
                     } else {
-                        tr[i].style.display = "none";
+                        tr[i].style.display = "none"; // إخفاء الصف لو غير مطابق
                     }
                 }
             }
