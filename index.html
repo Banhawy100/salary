@@ -1,0 +1,306 @@
+﻿<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>نظام البصمة والورديات</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #f3f4f6; color: #111827; }
+    header { background: #0f172a; color: #fff; padding: 14px 20px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .layout { display: grid; grid-template-columns: 1fr 350px; gap: 16px; max-width: 1400px; margin: 18px auto; padding: 0 14px; }
+    @media (max-width: 980px) { .layout { grid-template-columns: 1fr; } }
+    .card { background: #fff; border-radius: 12px; padding: 16px; margin-bottom: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
+    label { display: block; font-size: 12px; color: #4b5563; margin-bottom: 4px; }
+    input, button { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid #d1d5db; font-size: 13px; }
+    button { background: #2563eb; color: #fff; border: none; font-weight: 600; cursor: pointer; }
+    button:hover { background: #1d4ed8; }
+    .btn-off { background: #6b7280; }
+    .btn-on { background: #059669; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { border-bottom: 1px solid #e5e7eb; padding: 8px 5px; text-align: right; vertical-align: middle; }
+    th { background: #f8fafc; position: sticky; top: 0; }
+    .sidebar-item { border: 1px solid #e5e7eb; border-radius: 10px; padding: 10px; margin-bottom: 10px; background: #fafafa; }
+    .muted { color: #6b7280; font-size: 11px; }
+    .total-box { background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 10px; padding: 12px; margin-top: 10px; }
+    .missing-item { display: flex; justify-content: space-between; align-items: center; padding: 6px 10px; background: #fef2f2; border: 1px solid #fecaca; border-radius: 6px; margin-bottom: 6px; font-size: 11px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <strong>نظام البصمة والورديات</strong>
+      <div class="muted" style="color:#cbd5e1">محرك احتساب المرتبات والجمع المنفصل</div>
+    </div>
+    <div style="display:flex; gap:10px;">
+      <input type="file" id="fileIn" accept=".dat,.txt,.csv" title="ملف الدخول" />
+      <input type="file" id="fileOut" accept=".dat,.txt,.csv" title="ملف الخروج" />
+    </div>
+  </header>
+
+  <div class="layout">
+    <main>
+      <div class="card">
+        <h3 style="margin-top:0">الإعدادات العامة للخصم والإضافي</h3>
+        <div class="grid">
+          <div><label>سماح الدخول (دقيقة)</label><input type="number" id="graceIn" value="30" /></div>
+          <div><label>معامل إضافي نهاري</label><input type="number" step="0.05" id="multDay" value="1.35" /></div>
+          <div><label>معامل إضافي ليلي</label><input type="number" step="0.05" id="multNight" value="1.5" /></div>
+          <div><label>سعر وردية الجمعة (منفصل)</label><input type="number" id="fridayRate" value="750" /></div>
+          <div><label>قيمة خصم الدقيقة (جنيه)</label><input type="number" step="0.25" id="lateMinuteRate" value="1" /></div>
+        </div>
+        <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:12px;">
+          <button style="max-width:190px" onclick="recalculate()">تحديث الحساب</button>
+          <button style="max-width:190px; background:#059669" onclick="exportCSV()">تصدير CSV</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 style="margin-top:0">الموظفون والمرتب (مرتب + حافز)</h3>
+        <div style="overflow:auto">
+          <table id="empTable">
+            <thead>
+              <tr>
+                <th>الكود / الاسم</th>
+                <th>الأيام</th>
+                <th>مرات التأخير</th>
+                <th>إجمالي دقائق التأخير</th>
+                <th>احتساب التأخير</th>
+                <th>مرتب أساسي</th>
+                <th>حافز</th>
+                <th>إضافي نهاري (ساعة)</th>
+                <th>إضافي ليلي (ساعة)</th>
+                <th>الصافي (بدون جمعة)</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+
+    <aside>
+      <div class="card">
+        <h3 style="margin-top:0">قائمة الجمعة المنفصلة</h3>
+        <div class="muted" style="margin-bottom:10px">تحسب بمعزل تام عن المرتب الأساسي والحافز</div>
+        <div id="fridayList"></div>
+        <div class="total-box">
+          <div>إجمالي ورديات الجمعة: <strong id="fridayTotalShifts">0</strong></div>
+          <div>إجمالي تكلفة الجمعة: <strong id="fridayTotalCost">0</strong> جنيه</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 style="margin-top:0">تجاوزات وبصمات ناقصة</h3>
+        <div class="muted" style="margin-bottom:10px">حالات عدم اكتمال البصمة (دخول أو خروج)</div>
+        <div id="missingList"></div>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "attendance_master_v1";
+    let rawLogs = [];
+    let state = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+    state.applyLate ??= {};
+    state.baseSalary ??= {};
+    state.bonus ??= {};
+    state.fridayShifts ??= {};
+    state.otDay ??= {};
+    state.otNight ??= {};
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    document.getElementById("fileIn").addEventListener("change", (e) => loadFiles());
+    document.getElementById("fileOut").addEventListener("change", (e) => loadFiles());
+
+    async function loadFiles() {
+      rawLogs = [];
+      const files = [document.getElementById("fileIn").files[0], document.getElementById("fileOut").files[0]];
+      for (const f of files) {
+        if (f) rawLogs.push(...parseLogs(await f.text()));
+      }
+      recalculate();
+    }
+
+    function parseLogs(text) {
+      const names = {};
+      const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const parsed = [];
+
+      for (const line of lines) {
+        const parts = line.split(/\t+| {2,}|,/).map(s => s.trim());
+        const code = parts[0];
+        const match = line.match(/(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2}:\d{2})/);
+        if (!code || !match) continue;
+        const maybeName = parts[1] && !/^\d{4}-\d{2}-\d{2}/.test(parts[1]) ? parts[1] : "";
+        if (maybeName) names[code] = maybeName;
+        parsed.push({ code, date: match[1], time: match[2], dt : new Date(`${match[1]}T${match[2]}`) });
+      }
+
+      parsed.sort((a, b) => a.dt - b.dt);
+      const deduped = [];
+      for (const item of parsed) {
+        item.name = names[item.code] || `موظف ${item.code}`;
+        const prev = deduped.findLast(x => x.code === item.code);
+        if (prev && (item.dt - prev.dt) / 1000 < 180) continue;
+        deduped.push(item);
+      }
+      return deduped;
+    }
+
+    function detectShift(dt) {
+      if (dt.getDay() === 5) return dt.getHours() < 14 ? "جمعة صباحي" : "جمعة ليلي";
+      const mins = dt.getHours() * 60 + dt.getMinutes();
+      if (mins >= 5 * 60 && mins < 13 * 60) return "أولى";
+      if (mins >= 13 * 60 && mins < 20 * 60 + 30) return "ثانية";
+      return "ثالثة";
+    }
+
+    function recalculate() {
+      const graceIn = Number(document.getElementById("graceIn").value || 30);
+      const fridayRate = Number(document.getElementById("fridayRate").value || 750);
+      const lateRate = Number(document.getElementById("lateMinuteRate").value || 1);
+      const multDay = Number(document.getElementById("multDay").value || 1.35);
+      const multNight = Number(document.getElementById("multNight").value || 1.5);
+
+      const employees = {};
+      for (const log of rawLogs) {
+        employees[log.code] ??= { code: log.code, name: log.name, byDay: {} };
+        employees[log.code].byDay[log.date] ??= [];
+        employees[log.code].byDay[log.date].push(log);
+      }
+
+      const tbody = document.querySelector("#empTable tbody");
+      const fridayList = document.getElementById("fridayList");
+      const missingList = document.getElementById("missingList");
+      tbody.innerHTML = "";
+      fridayList.innerHTML = "";
+      missingList.innerHTML = "";
+
+      let totalFridayShifts = 0;
+      let totalFridayCost = 0;
+
+      Object.values(employees).forEach(emp => {
+        let lateCount = 0;
+        let lateMinutes = 0;
+        let autoFriday = 0;
+
+        for (const [date, dayLogs] of Object.entries(emp.byDay)) {
+          dayLogs.sort((a, b) => a.dt - b.dt);
+          const first = dayLogs[0];
+          const shift = detectShift(first.dt);
+          if (shift.startsWith("جمعة")) autoFriday += 1;
+
+          const mins = first.dt.getHours() * 60 + first.dt.getMinutes();
+          const expected = shift === "أولى" ? 480 : shift === "ثانية" ? 960 : shift === "ثالثة" ? 1380 : null;
+          if (expected !== null && mins > expected + graceIn) {
+            lateCount += 1;
+            lateMinutes += (mins - expected);
+          }
+
+          if (dayLogs.length === 1) {
+            const row = document.createElement("div");
+            row.className = "missing-item";
+            row.innerHTML = `
+              <span>${emp.name} <strong>(#${emp.code})</strong></span>
+              <span class="muted">${date} (بصمة واحدة)</span>
+            `;
+            missingList.appendChild(row);
+          }
+        }
+
+        const applyLate = state.applyLate[emp.code] ?? true;
+        const baseSalary = Number(state.baseSalary[emp.code] || 0);
+        const bonus = Number(state.bonus[emp.code] || 0);
+        const otDayHours = Number(state.otDay[emp.code] || 0);
+        const otNightHours = Number(state.otNight[emp.code] || 0);
+
+        const lateDeduction = applyLate ? lateMinutes * lateRate : 0;
+        const baseHourlyRate = (baseSalary / 26) / 8;
+        const otPay = (otDayHours * baseHourlyRate * multDay) + (otNightHours * baseHourlyRate * multNight);
+        
+        const netWithoutFriday = Math.max(0, baseSalary + bonus + otPay - lateDeduction);
+
+        const fridayShifts = state.fridayShifts[emp.code] ?? autoFriday;
+        const fridayCost = fridayShifts * fridayRate;
+        totalFridayShifts += fridayShifts;
+        totalFridayCost += fridayCost;
+
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td><strong>${emp.code}</strong> — ${emp.name}</td>
+          <td>${Object.keys(emp.byDay).length}</td>
+          <td>${lateCount}</td>
+          <td>${lateMinutes}</td>
+          <td>
+            <button class="${applyLate ? "btn-on" : "btn-off"}" onclick="toggleLate('${emp.code}')">
+              ${applyLate ? "محتسب" : "ملغي"}
+            </button>
+          </td>
+          <td><input type="number" value="${baseSalary}" style="width:75px" onchange="setField('baseSalary','${emp.code}',this.value)" /></td>
+          <td><input type="number" value="${bonus}" style="width:65px" onchange="setField('bonus','${emp.code}',this.value)" /></td>
+          <td><input type="number" value="${otDayHours}" style="width:65px" onchange="setField('otDay','${emp.code}',this.value)" /></td>
+          <td><input type="number" value="${otNightHours}" style="width:65px" onchange="setField('otNight','${emp.code}',this.value)" /></td>
+          <td><strong>${netWithoutFriday.toFixed(0)}</strong></td>
+        `;
+        tbody.appendChild(tr);
+
+        const side = document.createElement("div");
+        side.className = "sidebar-item";
+        side.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+            <strong>${emp.name}</strong>
+            <span class="muted">#${emp.code}</span>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">
+            <div>
+              <label>عدد الجمع</label>
+              <input type="number" min="0" value="${fridayShifts}" onchange="setField('fridayShifts','${emp.code}',this.value)" />
+            </div>
+            <div>
+              <label>تكلفة الجمعة</label>
+              <input type="text" value="${fridayCost}" readonly />
+            </div>
+          </div>
+        `;
+        fridayList.appendChild(side);
+      });
+
+      if (!missingList.childElementCount) {
+        missingList.innerHTML = `<div class="muted">جميع الموظفين لديهم بصمات مكتملة.</div>`;
+      }
+
+      document.getElementById("fridayTotalShifts").textContent = totalFridayShifts;
+      document.getElementById("fridayTotalCost").textContent = totalFridayCost;
+    }
+
+    function toggleLate(code) {
+      state.applyLate[code] = !(state.applyLate[code] ?? true);
+      saveState();
+      recalculate();
+    }
+
+    function setField(bucket, code, val) {
+      state[bucket][code] = Number(val || 0);
+      saveState();
+      recalculate();
+    }
+
+    function exportCSV() {
+      const rows = [...document.querySelectorAll("#empTable tr")].map(tr =>
+        [...tr.children].map(td => `"${td.querySelector("input")?.value ?? td.innerText.replace(/\s+/g, " ").trim()}"`).join(",")
+      );
+      const blob = new Blob(["\uFEFF" + rows.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "master_payroll_report.csv";
+      a.click();
+    }
+  </script>
+</body>
+</html>
+
