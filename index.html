@@ -207,11 +207,12 @@
     }
     .missing-actions { display: flex; gap: 6px; flex-wrap: wrap; }
     .missing-actions button { flex: 1; min-width: 78px; padding: 6px 8px; font-size: 11px; }
-    .badge { padding: 2px 7px; border-radius: 5px; font-size: 10px; font-weight: 700; }
+    .badge { padding: 2px 7px; border-radius: 5px; font-size: 10px; font-weight: 700; display: inline-block; }
     .badge-mission { background: #fef3c7; color: #92400e; }
     .badge-present { background: #d1fae5; color: #065f46; }
     .badge-absent { background: #fee2e2; color: #991b1b; }
     .badge-leave { background: #e0e7ff; color: #3730a3; }
+    .badge-rollover { background: #e0f2fe; color: #075985; }
     .total-box {
       background: #eff6ff;
       border: 1px solid #bfdbfe;
@@ -379,7 +380,7 @@
   </div>
 
   <script>
-    const STORAGE_KEY = "attendance_master_v5";
+    const STORAGE_KEY = "attendance_master_v6";
     const DB_NAME = "AttendanceSystemDB";
     const DB_VERSION = 3;
     const STORE_NAME = "systemData";
@@ -652,15 +653,13 @@
       return deduped;
     }
 
-    function splitInOut(dayLogs) {
-      const sorted = [...dayLogs].sort((a, b) => a.dt - b.dt);
-      const ins = sorted.filter(x => x.type === "in");
-      const outs = sorted.filter(x => x.type === "out");
-
-      const firstIn = ins[0] || (outs.length === 0 ? sorted[0] : null);
-      const lastOut = outs[outs.length - 1] || (ins.length === 0 && sorted.length > 1 ? sorted[sorted.length - 1] : null);
-
-      return { firstIn, lastOut, ins, outs };
+    function addDays(dateStr, days) {
+      const [y, m, d] = dateStr.split("-").map(Number);
+      const dt = new Date(y, m - 1, d + days);
+      const yyyy = dt.getFullYear();
+      const mm = String(dt.getMonth() + 1).padStart(2, "0");
+      const dd = String(dt.getDate()).padStart(2, "0");
+      return `${yyyy}-${mm}-${dd}`;
     }
 
     function detectShift(dt) {
@@ -669,6 +668,60 @@
       if (mins >= 5 * 60 && mins < 13 * 60) return "أولى";
       if (mins >= 13 * 60 && mins < 20 * 60 + 30) return "ثانية";
       return "ثالثة";
+    }
+
+    // ربط بصمات الخروج المُرحّلة لليوم التالي (مثلاً خروج الجمعة المسجل صباح السبت)
+    function resolveEmployeeDays(emp) {
+      const dates = Object.keys(emp.byDay).sort();
+      const consumedNextOut = new Set();
+      const dayEntries = {};
+
+      for (const date of dates) {
+        const logs = [...emp.byDay[date]].sort((a, b) => a.dt - b.dt);
+        const ins = logs.filter(x => x.type === "in");
+        const outs = logs.filter(x => x.type === "out");
+
+        dayEntries[date] = {
+          firstIn: ins[0] || null,
+          lastOut: outs[outs.length - 1] || null,
+          outs,
+          rolloverOut: null,
+          consumedAsPrevOut: false
+        };
+      }
+
+      for (let i = 0; i < dates.length; i++) {
+        const date = dates[i];
+        const cur = dayEntries[date];
+        if (!cur.firstIn || cur.lastOut) continue;
+
+        const nextDate = addDays(date, 1);
+        const nextEntry = dayEntries[nextDate];
+        if (!nextEntry || !nextEntry.outs.length) continue;
+
+        const candidate = nextEntry.outs.find(o => {
+          const diffHours = (o.dt - cur.firstIn.dt) / (1000 * 60 * 60);
+          const mins = o.dt.getHours() * 60 + o.dt.getMinutes();
+          return diffHours > 1 && diffHours <= 18 && mins <= 11 * 60 + 30;
+        });
+
+        if (candidate) {
+          cur.lastOut = candidate;
+          cur.rolloverOut = candidate;
+          nextEntry.consumedAsPrevOut = true;
+          consumedNextOut.add(`${nextDate}|${candidate.time}`);
+        }
+      }
+
+      for (const date of dates) {
+        const cur = dayEntries[date];
+        if (cur.consumedAsPrevOut && cur.outs.length) {
+          const remaining = cur.outs.filter(o => !consumedNextOut.has(`${date}|${o.time}`));
+          cur.lastOut = remaining.length ? remaining[remaining.length - 1] : null;
+        }
+      }
+
+      return dayEntries;
     }
 
     function recalculate() {
@@ -683,18 +736,24 @@
       const exceptionsQuery = (document.getElementById("exceptionsSearchFilter").value || "").trim().toLowerCase();
       const selectedMonth = document.getElementById("monthFilter").value || "";
 
-      const activeLogs = selectedMonth
-        ? rawLogs.filter(log => log.date.startsWith(selectedMonth))
-        : rawLogs;
-
+      // نُبقي كل السجلات في التجميع لتفادي فقدان خروج اليوم التالي عند فلترة الشهر، ثم نفلتر العرض بالشهر المختار
       const employees = {};
-      for (const log of activeLogs) {
+      for (const log of rawLogs) {
         employees[log.code] ??= { code: log.code, name: log.name, byDay: {} };
         employees[log.code].byDay[log.date] ??= [];
         employees[log.code].byDay[log.date].push(log);
       }
 
-      const allEmployees = Object.values(employees);
+      const resolvedByEmp = {};
+      for (const emp of Object.values(employees)) {
+        resolvedByEmp[emp.code] = resolveEmployeeDays(emp);
+      }
+
+      const allEmployees = Object.values(employees).filter(emp => {
+        if (!selectedMonth) return true;
+        return Object.keys(emp.byDay).some(d => d.startsWith(selectedMonth));
+      });
+
       const filteredEmployees = allEmployees.filter(emp => matchesQuery(emp, empQuery));
       const filteredFridayEmployees = allEmployees.filter(emp => matchesQuery(emp, fridayQuery));
       const filteredExceptionEmployees = allEmployees.filter(emp => matchesQuery(emp, exceptionsQuery));
@@ -723,40 +782,49 @@
           <th>الحالة</th>
         `;
         filteredEmployees.forEach(emp => {
-          Object.entries(emp.byDay).sort().forEach(([date, dayLogs]) => {
-            const { firstIn, lastOut } = splitInOut(dayLogs);
-            const refDt = (firstIn || lastOut).dt;
-            const shift = detectShift(refDt);
-            const override = state.overrides[`${emp.code}_${date}`];
+          const dayMap = resolvedByEmp[emp.code] || {};
+          Object.keys(emp.byDay)
+            .filter(d => d.startsWith(selectedMonth))
+            .sort()
+            .forEach(date => {
+              const info = dayMap[date];
+              const { firstIn, lastOut, rolloverOut, consumedAsPrevOut } = info;
+              const refDt = (firstIn || lastOut || rolloverOut).dt;
+              const shift = detectShift(refDt);
+              const override = state.overrides[`${emp.code}_${date}`];
 
-            let statusText = "مكتمل";
-            let badgeClass = "badge-present";
-            let lateMins = 0;
+              let statusText = "مكتمل";
+              let badgeClass = "badge-present";
+              let lateMins = 0;
 
-            if (override === "mission") { statusText = "مأمورية"; badgeClass = "badge-mission"; }
-            else if (override === "leave") { statusText = "إجازة"; badgeClass = "badge-leave"; }
-            else if (override === "present") { statusText = "حاضر (مُصحح)"; badgeClass = "badge-present"; }
-            else if (override === "absent") { statusText = "غائب"; badgeClass = "badge-absent"; }
-            else if (!firstIn || !lastOut) { statusText = "بصمة ناقصة"; badgeClass = "badge-absent"; }
+              if (override === "mission") { statusText = "مأمورية"; badgeClass = "badge-mission"; }
+              else if (override === "leave") { statusText = "إجازة"; badgeClass = "badge-leave"; }
+              else if (override === "present") { statusText = "حاضر (مُصحح)"; badgeClass = "badge-present"; }
+              else if (override === "absent") { statusText = "غائب"; badgeClass = "badge-absent"; }
+              else if (rolloverOut) { statusText = `مُرحّل (${rolloverOut.date})`; badgeClass = "badge-rollover"; }
+              else if (!firstIn || !lastOut) {
+                statusText = consumedAsPrevOut ? "خروجه رُحّل لليوم السابق" : "بصمة ناقصة";
+                badgeClass = "badge-absent";
+              }
 
-            if (!["mission", "present", "leave", "absent"].includes(override || "") && firstIn) {
-              const mins = firstIn.dt.getHours() * 60 + firstIn.dt.getMinutes();
-              const expected = shift === "أولى" ? 480 : shift === "ثانية" ? 960 : shift === "ثالثة" ? 1380 : null;
-              if (expected !== null && mins > expected + graceIn) lateMins = mins - expected;
-            }
+              if (!["mission", "present", "leave", "absent"].includes(override || "") && firstIn) {
+                const mins = firstIn.dt.getHours() * 60 + firstIn.dt.getMinutes();
+                const expected = shift === "أولى" ? 480 : shift === "ثانية" ? 960 : shift === "ثالثة" ? 1380 : null;
+                if (expected !== null && mins > expected + graceIn) lateMins = mins - expected;
+              }
 
-            const tr = document.createElement("tr");
-            tr.innerHTML = `
-              <td>${date}</td>
-              <td><strong>${emp.code}</strong> ${emp.name}</td>
-              <td>${shift}</td>
-              <td class="log-row">${override && override !== "absent" ? "--" : (firstIn ? firstIn.time : "--")}</td>
-              <td class="log-row">${override && override !== "absent" ? "--" : (lastOut ? lastOut.time : "--")}</td>
-              <td>${lateMins > 0 ? `${lateMins} دقيقة` : "منضبط"}</td>
-              <td><span class="badge ${badgeClass}">${statusText}</span></td>
-            `;
-            tbody.appendChild(tr);
-          });
+              const tr = document.createElement("tr");
+              tr.innerHTML = `
+                <td>${date}</td>
+                <td><strong>${emp.code}</strong> ${emp.name}</td>
+                <td>${shift}</td>
+                <td class="log-row">${override && override !== "absent" ? "--" : (firstIn ? firstIn.time : "--")}</td>
+                <td class="log-row">${override && override !== "absent" ? "--" : (lastOut ? lastOut.time : "--")}</td>
+                <td>${lateMins > 0 ? `${lateMins} دقيقة` : "منضبط"}</td>
+                <td><span class="badge ${badgeClass}">${statusText}</span></td>
+              `;
+              tbody.appendChild(tr);
+            });
         });
       } else {
         thead.innerHTML = `
@@ -776,10 +844,13 @@
           let lateCount = 0;
           let lateMinutes = 0;
           let effectiveDays = 0;
+          const dayMap = resolvedByEmp[emp.code] || {};
 
-          for (const [date, dayLogs] of Object.entries(emp.byDay)) {
-            const { firstIn, lastOut } = splitInOut(dayLogs);
-            const refDt = (firstIn || lastOut).dt;
+          for (const [date, info] of Object.entries(dayMap)) {
+            const { firstIn, lastOut, rolloverOut, consumedAsPrevOut } = info;
+            if (!firstIn && consumedAsPrevOut && !lastOut) continue;
+
+            const refDt = (firstIn || lastOut || rolloverOut).dt;
             const shift = detectShift(refDt);
             const override = state.overrides[`${emp.code}_${date}`];
 
@@ -825,10 +896,11 @@
       filteredFridayEmployees.forEach(emp => {
         let autoFriday = 0;
         const fridayDates = [];
+        const dayMap = resolvedByEmp[emp.code] || {};
 
-        for (const [date, dayLogs] of Object.entries(emp.byDay)) {
-          const { firstIn, lastOut } = splitInOut(dayLogs);
-          const shift = detectShift((firstIn || lastOut).dt);
+        for (const [date, info] of Object.entries(dayMap).sort()) {
+          const refDt = (info.firstIn || info.lastOut || info.rolloverOut).dt;
+          const shift = detectShift(refDt);
           if (shift.startsWith("جمعة")) {
             autoFriday += 1;
             fridayDates.push(date);
@@ -857,9 +929,13 @@
       });
 
       filteredExceptionEmployees.forEach(emp => {
-        for (const [date, dayLogs] of Object.entries(emp.byDay)) {
-          const { firstIn, lastOut } = splitInOut(dayLogs);
-          const shift = detectShift((firstIn || lastOut).dt);
+        const dayMap = resolvedByEmp[emp.code] || {};
+        for (const [date, info] of Object.entries(dayMap).sort()) {
+          const { firstIn, lastOut, rolloverOut, consumedAsPrevOut } = info;
+          if (!firstIn && consumedAsPrevOut && !lastOut) continue;
+
+          const refDt = (firstIn || lastOut || rolloverOut).dt;
+          const shift = detectShift(refDt);
           const override = state.overrides[`${emp.code}_${date}`];
 
           if ((!firstIn || !lastOut) && !override) {
