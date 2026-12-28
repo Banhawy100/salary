@@ -380,7 +380,7 @@
   </div>
 
   <script>
-    const STORAGE_KEY = "attendance_master_v6";
+    const STORAGE_KEY = "attendance_master_v7";
     const DB_NAME = "AttendanceSystemDB";
     const DB_VERSION = 3;
     const STORE_NAME = "systemData";
@@ -662,15 +662,19 @@
       return `${yyyy}-${mm}-${dd}`;
     }
 
-    function detectShift(dt) {
-      if (dt.getDay() === 5) return dt.getHours() < 14 ? "جمعة صباحي" : "جمعة ليلي";
+    function isFridayDate(dateStr) {
+      const [y, m, d] = dateStr.split("-").map(Number);
+      return new Date(y, m - 1, d).getDay() === 5;
+    }
+
+    function detectShift(dateStr, dt) {
+      if (isFridayDate(dateStr)) return dt.getHours() < 14 ? "جمعة صباحي" : "جمعة ليلي";
       const mins = dt.getHours() * 60 + dt.getMinutes();
       if (mins >= 5 * 60 && mins < 13 * 60) return "أولى";
       if (mins >= 13 * 60 && mins < 20 * 60 + 30) return "ثانية";
       return "ثالثة";
     }
 
-    // ربط بصمات الخروج المُرحّلة لليوم التالي (مثلاً خروج الجمعة المسجل صباح السبت)
     function resolveEmployeeDays(emp) {
       const dates = Object.keys(emp.byDay).sort();
       const consumedNextOut = new Set();
@@ -690,8 +694,7 @@
         };
       }
 
-      for (let i = 0; i < dates.length; i++) {
-        const date = dates[i];
+      for (const date of dates) {
         const cur = dayEntries[date];
         if (!cur.firstIn || cur.lastOut) continue;
 
@@ -736,7 +739,6 @@
       const exceptionsQuery = (document.getElementById("exceptionsSearchFilter").value || "").trim().toLowerCase();
       const selectedMonth = document.getElementById("monthFilter").value || "";
 
-      // نُبقي كل السجلات في التجميع لتفادي فقدان خروج اليوم التالي عند فلترة الشهر، ثم نفلتر العرض بالشهر المختار
       const employees = {};
       for (const log of rawLogs) {
         employees[log.code] ??= { code: log.code, name: log.name, byDay: {} };
@@ -788,9 +790,12 @@
             .sort()
             .forEach(date => {
               const info = dayMap[date];
+              if (!info) return;
               const { firstIn, lastOut, rolloverOut, consumedAsPrevOut } = info;
-              const refDt = (firstIn || lastOut || rolloverOut).dt;
-              const shift = detectShift(refDt);
+              const ref = firstIn || lastOut || rolloverOut;
+              if (!ref) return;
+
+              const shift = detectShift(date, ref.dt);
               const override = state.overrides[`${emp.code}_${date}`];
 
               let statusText = "مكتمل";
@@ -846,12 +851,15 @@
           let effectiveDays = 0;
           const dayMap = resolvedByEmp[emp.code] || {};
 
-          for (const [date, info] of Object.entries(dayMap)) {
+          for (const date of Object.keys(dayMap).sort()) {
+            const info = dayMap[date];
             const { firstIn, lastOut, rolloverOut, consumedAsPrevOut } = info;
             if (!firstIn && consumedAsPrevOut && !lastOut) continue;
 
-            const refDt = (firstIn || lastOut || rolloverOut).dt;
-            const shift = detectShift(refDt);
+            const ref = firstIn || lastOut || rolloverOut;
+            if (!ref) continue;
+
+            const shift = detectShift(date, ref.dt);
             const override = state.overrides[`${emp.code}_${date}`];
 
             if (override !== "absent" && override !== "leave") effectiveDays += 1;
@@ -894,20 +902,15 @@
       }
 
       filteredFridayEmployees.forEach(emp => {
-        let autoFriday = 0;
         const fridayDates = [];
         const dayMap = resolvedByEmp[emp.code] || {};
 
-        for (const [date, info] of Object.entries(dayMap).sort()) {
-          const refDt = (info.firstIn || info.lastOut || info.rolloverOut).dt;
-          const shift = detectShift(refDt);
-          if (shift.startsWith("جمعة")) {
-            autoFriday += 1;
-            fridayDates.push(date);
-          }
+        for (const date of Object.keys(dayMap).sort()) {
+          if (isFridayDate(date)) fridayDates.push(date);
         }
 
-        const fridayShifts = state.fridayShifts[emp.code] ?? autoFriday;
+        const autoFriday = fridayDates.length;
+        const fridayShifts = Number(state.fridayShifts[emp.code] ?? autoFriday);
         const fridayCost = fridayShifts * fridayRate;
         totalFridayShifts += fridayShifts;
         totalFridayCost += fridayCost;
@@ -930,12 +933,13 @@
 
       filteredExceptionEmployees.forEach(emp => {
         const dayMap = resolvedByEmp[emp.code] || {};
-        for (const [date, info] of Object.entries(dayMap).sort()) {
+        for (const date of Object.keys(dayMap).sort()) {
+          const info = dayMap[date];
           const { firstIn, lastOut, rolloverOut, consumedAsPrevOut } = info;
           if (!firstIn && consumedAsPrevOut && !lastOut) continue;
 
-          const refDt = (firstIn || lastOut || rolloverOut).dt;
-          const shift = detectShift(refDt);
+          const ref = firstIn || lastOut || rolloverOut;
+          const shift = ref ? detectShift(date, ref.dt) : (isFridayDate(date) ? "جمعة" : "أولى");
           const override = state.overrides[`${emp.code}_${date}`];
 
           if ((!firstIn || !lastOut) && !override) {
@@ -943,7 +947,7 @@
             const item = document.createElement("div");
             item.className = "missing-item";
             item.innerHTML = `
-              <div style="display:flex;justify-content:space-between">
+              <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
                 <strong>${emp.name} (#${emp.code})</strong>
                 <span class="muted">${date} - ${shift} (دخول: ${firstIn?.time || "مفقود"} | خروج: ${lastOut?.time || "مفقود"})</span>
               </div>
