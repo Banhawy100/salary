@@ -4,7 +4,6 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>نظام البصمة والورديات المتقدم</title>
-  <!-- مكتبة قراءة ملفات الإكسيل -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <style>
     :root {
@@ -159,8 +158,8 @@
     }
     button:hover { background: var(--accent-hover); }
     .btn-off { background: #64748b; }
-    .btn-on { background: var(--ok); }
-    .btn-danger { background: var(--danger); }
+    .btn-on { background: #059669; }
+    .btn-danger { background: #dc2626; }
     .filter-bar {
       display: flex;
       gap: 10px;
@@ -300,7 +299,7 @@
               <button type="button" class="btn-off" onclick="clearFilters('employees')">مسح الفلاتر</button>
             </div>
             <div style="min-width:130px;">
-              <button type="button" style="background:var(--ok)" onclick="exportCSV()">تصدير CSV</button>
+              <button type="button" style="background:#059669" onclick="exportCSV()">تصدير CSV</button>
             </div>
           </div>
 
@@ -613,16 +612,14 @@
         const sheetName = workbook.SheetNames[0];
         const sheet = workbook.Sheets[sheetName];
         
-        // استخراج المصفوفة المباشرة للخلايا
         const rows = XLSX.utils.sheet_to_json(sheet, {
           header: 1,
-          defval: "" // التعامل مع الخلايا الفارغة لمنع الانهيار
+          defval: ""
         });
 
-        // محاولة البحث عن الكود، التاريخ، والوقت عبر تفحص محتوى الخلايا في كل صف
         const textLines = rows.map(row => {
           if (!Array.isArray(row)) return "";
-          return row.join("\t"); // دمج محتويات الخلايا للسطر الواحد ليتم تحليلها
+          return row.join("\t");
         }).filter(Boolean);
 
         return parseLogsText(textLines.join("\n"));
@@ -637,7 +634,6 @@
       const parsed = [];
       
       for (const line of lines) {
-        // تنظيف وفصل أي تنسيق (علامات جدولة، مسافات، فواصل)
         const parts = line.split(/\t+| {2,}|,/).map(s => s.trim()).filter(Boolean);
         if (parts.length === 0) continue;
 
@@ -647,11 +643,9 @@
         let nameCandidate = null;
 
         for (const part of parts) {
-          // تطابق التاريخ (YYYY-MM-DD أو DD-MM-YYYY)
           if (!date && /(\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}[-/]\d{4})/.test(part)) {
             const match = part.match(/(\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}[-/]\d{4})/);
             if (match) {
-              // توحيد نمط التاريخ إلى YYYY-MM-DD
               const dateParts = match[1].split(/[-/]/);
               if (dateParts[0].length === 4) {
                 date = `${dateParts[0]}-${dateParts[1].padStart(2, '0')}-${dateParts[2].padStart(2, '0')}`;
@@ -662,7 +656,6 @@
             }
           }
 
-          // تطابق الوقت (HH:MM أو HH:MM:SS)
           if (!time && /\b\d{1,2}:\d{2}(?::\d{2})?\b/.test(part)) {
             const match = part.match(/\b(\d{1,2}:\d{2})(?::\d{2})?\b/);
             if (match) {
@@ -672,13 +665,11 @@
             }
           }
 
-          // الكود الرقمي الصافي
           if (!code && /^\d+$/.test(part) && part.length < 10) {
             code = part;
             continue;
           }
 
-          // الاسم (نص لا يحتوي على أرقام مباشرة)
           if (!nameCandidate && /^[^\d]+$/.test(part) && part.length > 2) {
             nameCandidate = part;
           }
