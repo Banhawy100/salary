@@ -8,11 +8,11 @@
     * { box-sizing: border-box; }
     body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #f3f4f6; color: #111827; }
     header { background: #0f172a; color: #fff; padding: 14px 20px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-    .layout { display: grid; grid-template-columns: 1fr 350px; gap: 16px; max-width: 1400px; margin: 18px auto; padding: 0 14px; }
+    .layout { display: grid; grid-template-columns: 1fr 390px; gap: 16px; max-width: 1400px; margin: 18px auto; padding: 0 14px; }
     @media (max-width: 980px) { .layout { grid-template-columns: 1fr; } }
     .card { background: #fff; border-radius: 12px; padding: 16px; margin-bottom: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
-    label { display: block; font-size: 12px; color: #4b5563; margin-bottom: 4px; }
+    label { display: block; font-size: 12px; color: #4b5563; margin-bottom: 4px; font-weight: 600; }
     input, button { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid #d1d5db; font-size: 13px; }
     button { background: #2563eb; color: #fff; border: none; font-weight: 600; cursor: pointer; }
     button:hover { background: #1d4ed8; }
@@ -24,9 +24,19 @@
     .sidebar-item { border: 1px solid #e5e7eb; border-radius: 10px; padding: 10px; margin-bottom: 10px; background: #fafafa; }
     .muted { color: #6b7280; font-size: 11px; }
     .total-box { background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 10px; padding: 12px; margin-top: 10px; }
-    .missing-item { display: flex; justify-content: space-between; align-items: center; padding: 6px 10px; background: #fef2f2; border: 1px solid #fecaca; border-radius: 6px; margin-bottom: 6px; font-size: 11px; }
-    .filter-bar { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
-    .filter-bar input { max-width: 320px; }
+    .missing-item { border: 1px solid #fecaca; border-radius: 8px; padding: 10px; margin-bottom: 8px; background: #fff; display: flex; flex-direction: column; gap: 8px; }
+    .missing-item-header { display: flex; justify-content: space-between; align-items: center; font-size: 12px; }
+    .missing-actions { display: flex; gap: 5px; flex-wrap: wrap; }
+    .missing-actions button { flex: 1; padding: 4px 8px; font-size: 11px; border-radius: 5px; min-width: 65px; }
+    .filter-bar { display: flex; gap: 10px; align-items: flex-end; margin-bottom: 12px; flex-wrap: wrap; background: #f8fafc; padding: 12px; border-radius: 8px; border: 1px solid #e5e7eb; }
+    .filter-group { flex: 1; min-width: 170px; }
+    .filter-bar input { max-width: none; background: #fff; }
+    .log-row { font-family: monospace; }
+    .file-input-group { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 200px; }
+    .badge-mission { background: #fef3c7; color: #92400e; padding: 2px 6px; border-radius: 4px; font-size: 10px; }
+    .badge-present { background: #d1fae5; color: #065f46; padding: 2px 6px; border-radius: 4px; font-size: 10px; }
+    .badge-absent { background: #fee2e2; color: #991b1b; padding: 2px 6px; border-radius: 4px; font-size: 10px; }
+    .badge-leave { background: #e0e7ff; color: #3730a3; padding: 2px 6px; border-radius: 4px; font-size: 10px; }
   </style>
 </head>
 <body>
@@ -35,9 +45,15 @@
       <strong>نظام البصمة والورديات</strong>
       <div class="muted" style="color:#cbd5e1">محرك احتساب المرتبات والجمع المنفصل</div>
     </div>
-    <div style="display:flex; gap:10px;">
-      <input type="file" id="fileIn" accept=".dat,.txt,.csv" title="ملف الدخول" />
-      <input type="file" id="fileOut" accept=".dat,.txt,.csv" title="ملف الخروج" />
+    <div style="display:flex; gap:15px; flex-wrap:wrap; width: 100%; max-width: 550px;">
+      <div class="file-input-group">
+        <label style="color:#fff;">1. ملف الدخول (In)</label>
+        <input type="file" id="fileIn" accept=".dat,.txt,.csv" />
+      </div>
+      <div class="file-input-group">
+        <label style="color:#fff;">2. ملف الخروج (Out)</label>
+        <input type="file" id="fileOut" accept=".dat,.txt,.csv" />
+      </div>
     </div>
   </header>
 
@@ -60,19 +76,25 @@
 
       <div class="card">
         <h3 style="margin-top:0">الموظفون والمرتب (مرتب + حافز)</h3>
+
         <div class="filter-bar">
-          <input
-            type="text"
-            id="searchFilter"
-            oninput="recalculate()"
-            placeholder="فلترة بكود الموظف أو الاسم..."
-          />
-          <button type="button" class="btn-off" style="max-width:110px" onclick="clearFilter()">مسح الفلتر</button>
+          <div class="filter-group">
+            <label>فلتر البحث (الكود أو الاسم)</label>
+            <input type="text" id="searchFilter" oninput="recalculate()" placeholder="اكتب كود أو اسم الموظف..." />
+          </div>
+          <div class="filter-group">
+            <label>الشهر والسنة (عرض تفصيلي)</label>
+            <input type="month" id="monthFilter" onchange="recalculate()" />
+          </div>
+          <div style="flex:auto; min-width:110px;">
+            <button type="button" class="btn-off" onclick="clearFilters()">مسح الفلاتر</button>
+          </div>
         </div>
+
         <div style="overflow:auto">
           <table id="empTable">
             <thead>
-              <tr>
+              <tr id="tableHeader">
                 <th>الكود / الاسم</th>
                 <th>الأيام</th>
                 <th>مرات التأخير</th>
@@ -104,14 +126,14 @@
 
       <div class="card">
         <h3 style="margin-top:0">تجاوزات وبصمات ناقصة</h3>
-        <div class="muted" style="margin-bottom:10px">حالات عدم اكتمال البصمة (دخول أو خروج)</div>
+        <div class="muted" style="margin-bottom:10px">حدد حالة الأيام غير المكتملة لمعالجتها في الحسابات</div>
         <div id="missingList"></div>
       </div>
     </aside>
   </div>
 
   <script>
-    const STORAGE_KEY = "attendance_master_v1";
+    const STORAGE_KEY = "attendance_master_v2";
     let rawLogs = [];
     let state = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
     state.applyLate ??= {};
@@ -120,13 +142,26 @@
     state.fridayShifts ??= {};
     state.otDay ??= {};
     state.otNight ??= {};
+    state.overrides ??= {}; // 'mission' | 'present' | 'absent' | 'leave'
 
     function saveState() {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     }
 
-    function clearFilter() {
+    function clearFilters() {
       document.getElementById("searchFilter").value = "";
+      document.getElementById("monthFilter").value = "";
+      recalculate();
+    }
+
+    function setOverride(code, date, status) {
+      const key = `${code}_${date}`;
+      if (!status || state.overrides[key] === status) {
+        delete state.overrides[key];
+      } else {
+        state.overrides[key] = status;
+      }
+      saveState();
       recalculate();
     }
 
@@ -182,18 +217,26 @@
       const lateRate = Number(document.getElementById("lateMinuteRate").value || 1);
       const multDay = Number(document.getElementById("multDay").value || 1.35);
       const multNight = Number(document.getElementById("multNight").value || 1.5);
+
       const query = (document.getElementById("searchFilter")?.value || "").trim().toLowerCase();
+      const selectedMonth = document.getElementById("monthFilter")?.value || "";
+
+      const activeLogs = selectedMonth
+        ? rawLogs.filter(log => log.date.startsWith(selectedMonth))
+        : rawLogs;
 
       const employees = {};
-      for (const log of rawLogs) {
+      for (const log of activeLogs) {
         employees[log.code] ??= { code: log.code, name: log.name, byDay: {} };
         employees[log.code].byDay[log.date] ??= [];
         employees[log.code].byDay[log.date].push(log);
       }
 
       const tbody = document.querySelector("#empTable tbody");
+      const thead = document.getElementById("tableHeader");
       const fridayList = document.getElementById("fridayList");
       const missingList = document.getElementById("missingList");
+
       tbody.innerHTML = "";
       fridayList.innerHTML = "";
       missingList.innerHTML = "";
@@ -209,98 +252,210 @@
         );
       });
 
-      filteredEmployees.forEach(emp => {
-        let lateCount = 0;
-        let lateMinutes = 0;
-        let autoFriday = 0;
+      if (selectedMonth) {
+        thead.innerHTML = `
+          <th>التاريخ</th>
+          <th>الكود / الاسم</th>
+          <th>الوردية</th>
+          <th>بصمة الدخول</th>
+          <th>بصمة الخروج</th>
+          <th>التأخير</th>
+          <th>الحالة</th>
+        `;
 
-        for (const [date, dayLogs] of Object.entries(emp.byDay)) {
-          dayLogs.sort((a, b) => a.dt - b.dt);
-          const first = dayLogs[0];
-          const shift = detectShift(first.dt);
-          if (shift.startsWith("جمعة")) autoFriday += 1;
+        filteredEmployees.forEach(emp => {
+          Object.entries(emp.byDay).sort().forEach(([date, dayLogs]) => {
+            dayLogs.sort((a, b) => a.dt - b.dt);
+            const first = dayLogs[0];
+            const last = dayLogs.length > 1 ? dayLogs[dayLogs.length - 1] : first;
+            const shift = detectShift(first.dt);
 
-          const mins = first.dt.getHours() * 60 + first.dt.getMinutes();
-          const expected = shift === "أولى" ? 480 : shift === "ثانية" ? 960 : shift === "ثالثة" ? 1380 : null;
-          if (expected !== null && mins > expected + graceIn) {
-            lateCount += 1;
-            lateMinutes += (mins - expected);
+            const override = state.overrides[`${emp.code}_${date}`];
+            let statusText = "مكتمل";
+            let badgeClass = "badge-present";
+            let lateMins = 0;
+
+            if (override === "mission") {
+              statusText = "مأمورية";
+              badgeClass = "badge-mission";
+            } else if (override === "leave") {
+              statusText = "إجازة";
+              badgeClass = "badge-leave";
+            } else if (override === "present") {
+              statusText = "حاضر (مُصحح)";
+              badgeClass = "badge-present";
+            } else if (override === "absent") {
+              statusText = "غائب";
+              badgeClass = "badge-absent";
+            } else if (dayLogs.length === 1) {
+              statusText = "بصمة واحدة";
+              badgeClass = "badge-absent";
+            }
+
+            if (!["mission", "present", "leave", "absent"].includes(override || "")) {
+              const mins = first.dt.getHours() * 60 + first.dt.getMinutes();
+              const expected = shift === "أولى" ? 480 : shift === "ثانية" ? 960 : shift === "ثالثة" ? 1380 : null;
+              if (expected !== null && mins > expected + graceIn) {
+                lateMins = mins - expected;
+              }
+            }
+
+            const tr = document.createElement("tr");
+            tr.innerHTML = `
+              <td>${date}</td>
+              <td><strong>${emp.code}</strong> ${emp.name}</td>
+              <td>${shift}</td>
+              <td class="log-row">${override && override !== "absent" ? "--" : first.time}</td>
+              <td class="log-row">${dayLogs.length > 1 && override !== "absent" ? last.time : "--"}</td>
+              <td>${lateMins > 0 ? lateMins + " دقيقة" : "منضبط"}</td>
+              <td><span class="${badgeClass}">${statusText}</span></td>
+            `;
+            tbody.appendChild(tr);
+          });
+        });
+      } else {
+        thead.innerHTML = `
+          <th>الكود / الاسم</th>
+          <th>الأيام</th>
+          <th>مرات التأخير</th>
+          <th>إجمالي دقائق التأخير</th>
+          <th>احتساب التأخير</th>
+          <th>مرتب أساسي</th>
+          <th>حافز</th>
+          <th>إضافي نهاري (ساعة)</th>
+          <th>إضافي ليلي (ساعة)</th>
+          <th>الصافي (بدون جمعة)</th>
+        `;
+
+        filteredEmployees.forEach(emp => {
+          let lateCount = 0;
+          let lateMinutes = 0;
+          let autoFriday = 0;
+          let effectiveDays = 0;
+          const fridayDates = [];
+          const missingDays = [];
+
+          for (const [date, dayLogs] of Object.entries(emp.byDay)) {
+            dayLogs.sort((a, b) => a.dt - b.dt);
+            const first = dayLogs[0];
+            const shift = detectShift(first.dt);
+            const override = state.overrides[`${emp.code}_${date}`];
+
+            if (shift.startsWith("جمعة")) {
+              autoFriday += 1;
+              fridayDates.push(date);
+            }
+
+            if (override !== "absent" && override !== "leave") {
+              effectiveDays += 1;
+            }
+
+            if (dayLogs.length === 1 && !override) {
+              missingDays.push({ date, shift });
+            }
+
+            if (!["mission", "present", "leave", "absent"].includes(override || "")) {
+              const mins = first.dt.getHours() * 60 + first.dt.getMinutes();
+              const expected = shift === "أولى" ? 480 : shift === "ثانية" ? 960 : shift === "ثالثة" ? 1380 : null;
+              if (expected !== null && mins > expected + graceIn) {
+                lateCount += 1;
+                lateMinutes += (mins - expected);
+              }
+            }
           }
 
-          if (dayLogs.length === 1) {
+          missingDays.forEach(miss => {
             const row = document.createElement("div");
             row.className = "missing-item";
+            const override = state.overrides[`${emp.code}_${miss.date}`];
+
             row.innerHTML = `
-              <span>${emp.name} <strong>(#${emp.code})</strong></span>
-              <span class="muted">${date} (بصمة واحدة)</span>
+              <div class="missing-item-header">
+                <strong>${emp.name} (#${emp.code})</strong>
+                <span class="muted">${miss.date} - ${miss.shift}</span>
+              </div>
+              <div style="font-size:11px; color:#dc2626;">تنبيه: سجل بصمة واحدة فقط.</div>
+              <div class="missing-actions">
+                <button type="button" class="${override === "mission" ? "btn-on" : ""}" onclick="setOverride('${emp.code}', '${miss.date}', 'mission')">مأمورية</button>
+                <button type="button" class="${override === "present" ? "btn-on" : ""}" onclick="setOverride('${emp.code}', '${miss.date}', 'present')">حاضر</button>
+                <button type="button" class="${override === "leave" ? "btn-on" : ""}" style="background:#4f46e5" onclick="setOverride('${emp.code}', '${miss.date}', 'leave')">إجازة</button>
+                <button type="button" style="background:#dc2626" onclick="setOverride('${emp.code}', '${miss.date}', 'absent')">غائب</button>
+                ${override ? `<button type="button" class="btn-off" onclick="setOverride('${emp.code}', '${miss.date}', '')">إلغاء</button>` : ""}
+              </div>
             `;
             missingList.appendChild(row);
-          }
-        }
+          });
 
-        const applyLate = state.applyLate[emp.code] ?? true;
-        const baseSalary = Number(state.baseSalary[emp.code] || 0);
-        const bonus = Number(state.bonus[emp.code] || 0);
-        const otDayHours = Number(state.otDay[emp.code] || 0);
-        const otNightHours = Number(state.otNight[emp.code] || 0);
+          const applyLate = state.applyLate[emp.code] ?? true;
+          const baseSalary = Number(state.baseSalary[emp.code] || 0);
+          const bonus = Number(state.bonus[emp.code] || 0);
+          const otDayHours = Number(state.otDay[emp.code] || 0);
+          const otNightHours = Number(state.otNight[emp.code] || 0);
 
-        const lateDeduction = applyLate ? lateMinutes * lateRate : 0;
-        const baseHourlyRate = (baseSalary / 26) / 8;
-        const otPay = (otDayHours * baseHourlyRate * multDay) + (otNightHours * baseHourlyRate * multNight);
+          const lateDeduction = applyLate ? lateMinutes * lateRate : 0;
+          const baseHourlyRate = (baseSalary / 26) / 8;
+          const otPay = (otDayHours * baseHourlyRate * multDay) + (otNightHours * baseHourlyRate * multNight);
 
-        const netWithoutFriday = Math.max(0, baseSalary + bonus + otPay - lateDeduction);
+          const netWithoutFriday = Math.max(0, baseSalary + bonus + otPay - lateDeduction);
 
-        const fridayShifts = state.fridayShifts[emp.code] ?? autoFriday;
-        const fridayCost = fridayShifts * fridayRate;
-        totalFridayShifts += fridayShifts;
-        totalFridayCost += fridayCost;
+          const fridayShifts = state.fridayShifts[emp.code] ?? autoFriday;
+          const fridayCost = fridayShifts * fridayRate;
+          totalFridayShifts += fridayShifts;
+          totalFridayCost += fridayCost;
 
-        const tr = document.createElement("tr");
-        tr.innerHTML = `
-          <td><strong>${emp.code}</strong> — ${emp.name}</td>
-          <td>${Object.keys(emp.byDay).length}</td>
-          <td>${lateCount}</td>
-          <td>${lateMinutes}</td>
-          <td>
-            <button class="${applyLate ? "btn-on" : "btn-off"}" onclick="toggleLate('${emp.code}')">
-              ${applyLate ? "محتسب" : "ملغي"}
-            </button>
-          </td>
-          <td><input type="number" value="${baseSalary}" style="width:75px" onchange="setField('baseSalary','${emp.code}',this.value)" /></td>
-          <td><input type="number" value="${bonus}" style="width:65px" onchange="setField('bonus','${emp.code}',this.value)" /></td>
-          <td><input type="number" value="${otDayHours}" style="width:65px" onchange="setField('otDay','${emp.code}',this.value)" /></td>
-          <td><input type="number" value="${otNightHours}" style="width:65px" onchange="setField('otNight','${emp.code}',this.value)" /></td>
-          <td><strong>${netWithoutFriday.toFixed(0)}</strong></td>
-        `;
-        tbody.appendChild(tr);
+          const tr = document.createElement("tr");
+          tr.innerHTML = `
+            <td><strong>${emp.code}</strong> — ${emp.name}</td>
+            <td>${effectiveDays}</td>
+            <td>${lateCount}</td>
+            <td>${lateMinutes}</td>
+            <td>
+              <button class="${applyLate ? "btn-on" : "btn-off"}" onclick="toggleLate('${emp.code}')">
+                ${applyLate ? "محتسب" : "ملغي"}
+              </button>
+            </td>
+            <td><input type="number" value="${baseSalary}" style="width:75px" onchange="setField('baseSalary','${emp.code}',this.value)" /></td>
+            <td><input type="number" value="${bonus}" style="width:65px" onchange="setField('bonus','${emp.code}',this.value)" /></td>
+            <td><input type="number" value="${otDayHours}" style="width:65px" onchange="setField('otDay','${emp.code}',this.value)" /></td>
+            <td><input type="number" value="${otNightHours}" style="width:65px" onchange="setField('otNight','${emp.code}',this.value)" /></td>
+            <td><strong>${netWithoutFriday.toFixed(0)}</strong></td>
+          `;
+          tbody.appendChild(tr);
 
-        const side = document.createElement("div");
-        side.className = "sidebar-item";
-        side.innerHTML = `
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-            <strong>${emp.name}</strong>
-            <span class="muted">#${emp.code}</span>
-          </div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">
-            <div>
-              <label>عدد الجمع</label>
-              <input type="number" min="0" value="${fridayShifts}" onchange="setField('fridayShifts','${emp.code}',this.value)" />
+          const side = document.createElement("div");
+          side.className = "sidebar-item";
+          side.innerHTML = `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+              <strong>${emp.name}</strong>
+              <span class="muted">#${emp.code}</span>
             </div>
-            <div>
-              <label>تكلفة الجمعة</label>
-              <input type="text" value="${fridayCost}" readonly />
+            <div style="margin-top:8px; font-size:11px;">
+              <strong style="color:#4b5563;">تواريخ الجمع المحتسبة:</strong>
+              <div style="margin-top:4px; color:#1f2937; background:#eeeeee; padding:4px 8px; border-radius:4px; word-break:break-all;">
+                ${fridayDates.length > 0 ? fridayDates.join("، ") : "لا يوجد"}
+              </div>
             </div>
-          </div>
-        `;
-        fridayList.appendChild(side);
-      });
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">
+              <div>
+                <label>عدد الجمع</label>
+                <input type="number" min="0" value="${fridayShifts}" onchange="setField('fridayShifts','${emp.code}',this.value)" />
+              </div>
+              <div>
+                <label>تكلفة الجمعة</label>
+                <input type="text" value="${fridayCost}" readonly />
+              </div>
+            </div>
+          `;
+          fridayList.appendChild(side);
+        });
+      }
 
       if (!filteredEmployees.length && rawLogs.length) {
         tbody.innerHTML = `<tr><td colspan="10" class="muted" style="text-align:center;padding:16px">لا توجد نتائج مطابقة للفلتر.</td></tr>`;
       }
 
-      if (!missingList.childElementCount) {
-        missingList.innerHTML = `<div class="muted">جميع الموظفين لديهم بصمات مكتملة.</div>`;
+      if (!missingList.innerHTML) {
+        missingList.innerHTML = `<div class="muted">لا توجد تجاوزات أو بصمات ناقصة تتطلب المعالجة.</div>`;
       }
 
       document.getElementById("fridayTotalShifts").textContent = totalFridayShifts;
