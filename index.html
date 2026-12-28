@@ -5,144 +5,375 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>نظام البصمة والورديات المتقدم</title>
   <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --sidebar: #0f172a;
+      --sidebar-hover: #1e293b;
+      --accent: #2563eb;
+      --accent-hover: #1d4ed8;
+      --ok: #059669;
+      --warn: #d97706;
+      --danger: #dc2626;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+    }
     * { box-sizing: border-box; }
-    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #f3f4f6; color: #111827; }
-    header { background: #0f172a; color: #fff; padding: 14px 20px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-    .layout { display: grid; grid-template-columns: 1fr 390px; gap: 16px; max-width: 1400px; margin: 18px auto; padding: 0 14px; }
-    @media (max-width: 980px) { .layout { grid-template-columns: 1fr; } }
-    .card { background: #fff; border-radius: 12px; padding: 16px; margin-bottom: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
-    label { display: block; font-size: 12px; color: #4b5563; margin-bottom: 4px; font-weight: 600; }
-    input, button { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid #d1d5db; font-size: 13px; }
-    button { background: #2563eb; color: #fff; border: none; font-weight: 600; cursor: pointer; }
-    button:hover { background: #1d4ed8; }
-    .btn-off { background: #6b7280; }
-    .btn-on { background: #059669; }
-    .btn-danger { background: #dc2626; }
-    .btn-danger:hover { background: #b91c1c; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    .app {
+      display: grid;
+      grid-template-columns: 270px 1fr;
+      min-height: 100vh;
+    }
+    @media (max-width: 960px) {
+      .app { grid-template-columns: 1fr; }
+      .sidebar { position: static !important; height: auto !important; }
+    }
+    .sidebar {
+      background: var(--sidebar);
+      color: #fff;
+      padding: 18px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+    }
+    .brand {
+      padding: 6px 8px 12px;
+      border-bottom: 1px solid rgba(255,255,255,.12);
+    }
+    .brand strong { font-size: 16px; display: block; }
+    .brand span { font-size: 11px; color: #94a3b8; }
+    .nav { display: flex; flex-direction: column; gap: 6px; }
+    .nav-btn {
+      width: 100%;
+      text-align: right;
+      background: transparent;
+      color: #cbd5e1;
+      border: 1px solid transparent;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .nav-btn:hover { background: var(--sidebar-hover); color: #fff; }
+    .nav-btn.active {
+      background: var(--accent);
+      color: #fff;
+    }
+    .pill {
+      background: rgba(255,255,255,.16);
+      color: #fff;
+      border-radius: 999px;
+      padding: 2px 8px;
+      font-size: 11px;
+    }
+    .sidebar-files {
+      border-top: 1px solid rgba(255,255,255,.12);
+      padding-top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .sidebar-files label {
+      color: #e2e8f0;
+      font-size: 11px;
+      font-weight: 600;
+      margin-bottom: 4px;
+      display: block;
+    }
+    .sidebar-files input[type="file"] {
+      width: 100%;
+      font-size: 11px;
+      color: #cbd5e1;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 6px;
+    }
+    .content {
+      padding: 20px;
+      max-width: 1280px;
+      width: 100%;
+      margin: 0 auto;
+    }
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+    .topbar h1 { margin: 0; font-size: 20px; }
+    .stats { display: flex; gap: 10px; flex-wrap: wrap; }
+    .stat {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 12px;
+    }
+    .stat strong { font-size: 14px; margin-right: 4px; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+      margin-bottom: 16px;
+      box-shadow: 0 1px 2px rgba(15,23,42,.04);
+    }
+    .section { display: none; }
+    .section.active { display: block; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 12px;
+    }
+    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
+    input, button {
+      width: 100%;
+      padding: 9px 11px;
+      border-radius: 9px;
+      border: 1px solid #cbd5e1;
+      font-size: 13px;
+    }
+    button {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { background: var(--accent-hover); }
+    .btn-off { background: #64748b; }
+    .btn-on { background: var(--ok); }
+    .btn-danger { background: var(--danger); }
+    .filter-bar {
+      display: flex;
+      gap: 10px;
+      align-items: flex-end;
+      flex-wrap: wrap;
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 14px;
+    }
+    .filter-group { flex: 1; min-width: 180px; }
     table { width: 100%; border-collapse: collapse; font-size: 12px; }
-    th, td { border-bottom: 1px solid #e5e7eb; padding: 8px 5px; text-align: right; vertical-align: middle; }
+    th, td { border-bottom: 1px solid var(--border); padding: 9px 6px; text-align: right; vertical-align: middle; }
     th { background: #f8fafc; position: sticky; top: 0; }
-    .sidebar-item { border: 1px solid #e5e7eb; border-radius: 10px; padding: 10px; margin-bottom: 10px; background: #fafafa; }
-    .muted { color: #6b7280; font-size: 11px; }
-    .total-box { background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 10px; padding: 12px; margin-top: 10px; }
-    .db-status { font-size: 11px; margin-top: 8px; padding: 6px 10px; border-radius: 6px; background: #e0f2fe; color: #0369a1; display: none; }
-    .missing-item { border: 1px solid #fecaca; border-radius: 8px; padding: 10px; margin-bottom: 8px; background: #fff; display: flex; flex-direction: column; gap: 8px; }
-    .missing-item-header { display: flex; justify-content: space-between; align-items: center; font-size: 12px; }
-    .missing-actions { display: flex; gap: 5px; flex-wrap: wrap; }
-    .missing-actions button { flex: 1; padding: 4px 8px; font-size: 11px; border-radius: 5px; min-width: 65px; }
-    .filter-bar { display: flex; gap: 10px; align-items: flex-end; margin-bottom: 12px; flex-wrap: wrap; background: #f8fafc; padding: 12px; border-radius: 8px; border: 1px solid #e5e7eb; }
-    .filter-group { flex: 1; min-width: 170px; }
-    .filter-bar input { max-width: none; background: #fff; }
     .log-row { font-family: monospace; }
-    .file-input-group { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 200px; }
-    .badge-mission { background: #fef3c7; color: #92400e; padding: 2px 6px; border-radius: 4px; font-size: 10px; }
-    .badge-present { background: #d1fae5; color: #065f46; padding: 2px 6px; border-radius: 4px; font-size: 10px; }
-    .badge-absent { background: #fee2e2; color: #991b1b; padding: 2px 6px; border-radius: 4px; font-size: 10px; }
-    .badge-leave { background: #e0e7ff; color: #3730a3; padding: 2px 6px; border-radius: 4px; font-size: 10px; }
+    .friday-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+      gap: 12px;
+    }
+    .friday-card {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      background: #f8fafc;
+    }
+    .dates-box {
+      margin-top: 6px;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 9px;
+      font-size: 11px;
+      word-break: break-word;
+    }
+    .missing-item {
+      border: 1px solid #fecaca;
+      background: #fff;
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .missing-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .missing-actions button { flex: 1; min-width: 78px; padding: 6px 8px; font-size: 11px; }
+    .badge { padding: 2px 7px; border-radius: 5px; font-size: 10px; font-weight: 700; }
+    .badge-mission { background: #fef3c7; color: #92400e; }
+    .badge-present { background: #d1fae5; color: #065f46; }
+    .badge-absent { background: #fee2e2; color: #991b1b; }
+    .badge-leave { background: #e0e7ff; color: #3730a3; }
+    .total-box {
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      border-radius: 12px;
+      padding: 14px;
+      margin-top: 14px;
+      display: flex;
+      gap: 24px;
+      flex-wrap: wrap;
+    }
+    .status-banner {
+      margin-top: 12px;
+      padding: 9px 12px;
+      border-radius: 9px;
+      background: #e0f2fe;
+      color: #0369a1;
+      font-size: 12px;
+      display: none;
+    }
+    .muted { color: var(--muted); font-size: 12px; }
   </style>
 </head>
 <body>
-  <header>
-    <div>
-      <strong>نظام البصمة والورديات المتقدم</strong>
-      <div class="muted" style="color:#cbd5e1">محرك احتساب المرتبات والجمع المنفصل - مدعوم بـ IndexedDB</div>
-    </div>
-    <div style="display:flex; gap:15px; flex-wrap:wrap; width: 100%; max-width: 550px;">
-      <div class="file-input-group">
-        <label style="color:#fff;">1. ملف الدخول (In)</label>
-        <input type="file" id="fileIn" accept=".dat,.txt,.csv" />
-      </div>
-      <div class="file-input-group">
-        <label style="color:#fff;">2. ملف الخروج (Out)</label>
-        <input type="file" id="fileOut" accept=".dat,.txt,.csv" />
-      </div>
-    </div>
-  </header>
-
-  <div class="layout">
-    <main>
-      <div class="card">
-        <h3 style="margin-top:0">الإعدادات العامة للخصم والإضافي</h3>
-        <div class="grid">
-          <div><label>سماح الدخول (دقيقة)</label><input type="number" id="graceIn" value="30" /></div>
-          <div><label>معامل إضافي نهاري</label><input type="number" step="0.05" id="multDay" value="1.35" /></div>
-          <div><label>معامل إضافي ليلي</label><input type="number" step="0.05" id="multNight" value="1.5" /></div>
-          <div><label>سعر وردية الجمعة (منفصل)</label><input type="number" id="fridayRate" value="750" /></div>
-          <div><label>قيمة خصم الدقيقة (جنيه)</label><input type="number" step="0.25" id="lateMinuteRate" value="1" /></div>
-        </div>
-        <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:12px;">
-          <button style="max-width:170px" onclick="recalculate()">تحديث الحساب</button>
-          <button style="max-width:150px; background:#059669" onclick="exportCSV()">تصدير CSV</button>
-          <button style="max-width:150px; background:#4f46e5" onclick="exportDB()">حفظ بيانات النظام</button>
-          <input type="file" id="importFile" accept=".json" style="display:none;" onchange="importDB(event)" />
-          <button style="max-width:160px; background:#6b7280" onclick="document.getElementById('importFile').click()">استرجاع بيانات النظام</button>
-          <button style="max-width:150px;" class="btn-danger" onclick="clearAllData()">مسح الذاكرة بالكامل</button>
-        </div>
-        <div id="dbStatus" class="db-status"></div>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <strong>نظام البصمة والورديات</strong>
+        <span>واجهة مقسمة • IndexedDB</span>
       </div>
 
-      <div class="card">
-        <h3 style="margin-top:0">الموظفون والمرتب (مرتب + حافز)</h3>
+      <nav class="nav" aria-label="القوائم الرئيسية">
+        <button class="nav-btn active" data-tab="employees" onclick="switchTab('employees')">
+          <span>الموظفون والمرتب</span>
+          <span class="pill" id="pillEmp">0</span>
+        </button>
+        <button class="nav-btn" data-tab="friday" onclick="switchTab('friday')">
+          <span>قائمة الجمعة</span>
+          <span class="pill" id="pillFriday">0</span>
+        </button>
+        <button class="nav-btn" data-tab="exceptions" onclick="switchTab('exceptions')">
+          <span>التجاوزات والبصمات</span>
+          <span class="pill" id="pillMissing">0</span>
+        </button>
+        <button class="nav-btn" data-tab="settings" onclick="switchTab('settings')">
+          <span>الإعدادات والذاكرة</span>
+        </button>
+      </nav>
 
-        <div class="filter-bar">
-          <div class="filter-group">
-            <label>فلتر البحث (الكود أو الاسم)</label>
-            <input type="text" id="searchFilter" oninput="recalculate()" placeholder="اكتب كود أو اسم الموظف..." />
-          </div>
-          <div class="filter-group">
-            <label>الشهر والسنة (عرض تفصيلي)</label>
-            <input type="month" id="monthFilter" onchange="recalculate()" />
-          </div>
-          <div style="flex:auto; min-width:110px;">
-            <button type="button" class="btn-off" onclick="clearFilters()">مسح الفلاتر</button>
-          </div>
+      <div class="sidebar-files">
+        <div>
+          <label for="fileIn">1. ملف بصمة الدخول (In)</label>
+          <input type="file" id="fileIn" accept=".dat,.txt,.csv" />
         </div>
-
-        <div style="overflow:auto">
-          <table id="empTable">
-            <thead>
-              <tr id="tableHeader">
-                <th>الكود / الاسم</th>
-                <th>الأيام</th>
-                <th>مرات التأخير</th>
-                <th>إجمالي دقائق التأخير</th>
-                <th>احتساب التأخير</th>
-                <th>مرتب أساسي</th>
-                <th>حافز</th>
-                <th>إضافي نهاري (ساعة)</th>
-                <th>إضافي ليلي (ساعة)</th>
-                <th>الصافي (بدون جمعة)</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
+        <div>
+          <label for="fileOut">2. ملف بصمة الخروج (Out)</label>
+          <input type="file" id="fileOut" accept=".dat,.txt,.csv" />
         </div>
-      </div>
-    </main>
-
-    <aside>
-      <div class="card">
-        <h3 style="margin-top:0">قائمة الجمعة المنفصلة</h3>
-        <div class="muted" style="margin-bottom:10px">تحسب بمعزل تام عن المرتب الأساسي والحافز</div>
-        <div id="fridayList"></div>
-        <div class="total-box">
-          <div>إجمالي ورديات الجمعة: <strong id="fridayTotalShifts">0</strong></div>
-          <div>إجمالي تكلفة الجمعة: <strong id="fridayTotalCost">0</strong> جنيه</div>
-        </div>
-      </div>
-
-      <div class="card">
-        <h3 style="margin-top:0">تجاوزات وبصمات ناقصة</h3>
-        <div class="muted" style="margin-bottom:10px">حدد حالة الأيام غير المكتملة لمعالجتها في الحسابات</div>
-        <div id="missingList"></div>
+        <div class="muted" style="color:#94a3b8" id="logCountLabel">السجلات المحملة: 0</div>
       </div>
     </aside>
+
+    <main class="content">
+      <div class="topbar">
+        <h1 id="pageTitle">الموظفون والمرتب</h1>
+        <div class="stats">
+          <div class="stat">الموظفون: <strong id="statEmp">0</strong></div>
+          <div class="stat">ورديات الجمعة: <strong id="statFriday">0</strong></div>
+          <div class="stat">تجاوزات معلقة: <strong id="statMissing">0</strong></div>
+        </div>
+      </div>
+
+      <section id="sec-employees" class="section active">
+        <div class="card">
+          <div class="filter-bar">
+            <div class="filter-group">
+              <label for="searchFilter">بحث بالكود أو الاسم</label>
+              <input type="text" id="searchFilter" oninput="recalculate()" placeholder="مثال: 164 أو اسم الموظف..." />
+            </div>
+            <div class="filter-group">
+              <label for="monthFilter">الشهر والسنة (عرض يومي تفصيلي)</label>
+              <input type="month" id="monthFilter" onchange="recalculate()" />
+            </div>
+            <div style="min-width:120px;">
+              <button type="button" class="btn-off" onclick="clearFilters()">مسح الفلاتر</button>
+            </div>
+            <div style="min-width:130px;">
+              <button type="button" style="background:var(--ok)" onclick="exportCSV()">تصدير CSV</button>
+            </div>
+          </div>
+
+          <div style="overflow:auto">
+            <table id="empTable">
+              <thead>
+                <tr id="tableHeader"></tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="sec-friday" class="section">
+        <div class="card">
+          <h3 style="margin-top:0">قائمة الجمعة المنفصلة وتواريخ الحضور</h3>
+          <p class="muted">تحسب بمعزل تام عن المرتب الأساسي والحافز مع عرض تواريخ الجمع الفعلية لكل موظف.</p>
+          <div id="fridayList" class="friday-grid"></div>
+          <div class="total-box">
+            <div>إجمالي ورديات الجمعة: <strong id="fridayTotalShifts">0</strong></div>
+            <div>إجمالي تكلفة الجمعة: <strong id="fridayTotalCost">0</strong> جنيه</div>
+          </div>
+        </div>
+      </section>
+
+      <section id="sec-exceptions" class="section">
+        <div class="card">
+          <h3 style="margin-top:0">تجاوزات وبصمات ناقصة</h3>
+          <p class="muted">اختر حالة اليوم لمعالجته وتحديث الأيام والتأخيرات تلقائياً.</p>
+          <div id="missingList"></div>
+        </div>
+      </section>
+
+      <section id="sec-settings" class="section">
+        <div class="card">
+          <h3 style="margin-top:0">الإعدادات العامة للخصم والإضافي</h3>
+          <div class="grid">
+            <div><label>سماح الدخول (دقيقة)</label><input type="number" id="graceIn" value="30" /></div>
+            <div><label>معامل إضافي نهاري</label><input type="number" step="0.05" id="multDay" value="1.35" /></div>
+            <div><label>معامل إضافي ليلي</label><input type="number" step="0.05" id="multNight" value="1.5" /></div>
+            <div><label>سعر وردية الجمعة (منفصل)</label><input type="number" id="fridayRate" value="750" /></div>
+            <div><label>قيمة خصم الدقيقة (جنيه)</label><input type="number" step="0.25" id="lateMinuteRate" value="1" /></div>
+          </div>
+          <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:14px;">
+            <button style="max-width:180px" onclick="recalculate()">تحديث الحساب</button>
+            <button style="max-width:180px; background:#4f46e5" onclick="exportDB()">حفظ بيانات النظام</button>
+            <input type="file" id="importFile" accept=".json" style="display:none" onchange="importDB(event)" />
+            <button style="max-width:190px; background:#475569" onclick="document.getElementById('importFile').click()">استرجاع بيانات النظام</button>
+            <button style="max-width:180px" class="btn-danger" onclick="clearAllData()">مسح الذاكرة بالكامل</button>
+          </div>
+          <div id="dbStatus" class="status-banner"></div>
+        </div>
+      </section>
+    </main>
   </div>
 
   <script>
-    const STORAGE_KEY = "attendance_master_v2";
+    const STORAGE_KEY = "attendance_master_v3";
+    const DB_NAME = "AttendanceSystemDB";
+    const DB_VERSION = 1;
+    const STORE_NAME = "systemData";
+
+    const TAB_TITLES = {
+      employees: "الموظفون والمرتب",
+      friday: "قائمة الجمعة المنفصلة",
+      exceptions: "تجاوزات وبصمات ناقصة",
+      settings: "الإعدادات والذاكرة"
+    };
+
     let rawLogs = [];
+    let currentTab = "employees";
     let state = {
       applyLate: {},
       baseSalary: {},
@@ -153,17 +384,24 @@
       overrides: {}
     };
 
-    const DB_NAME = "AttendanceSystemDB";
-    const DB_VERSION = 1;
-    const STORE_NAME = "systemData";
+    function switchTab(tab) {
+      currentTab = tab;
+      document.querySelectorAll(".nav-btn").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.tab === tab);
+      });
+      document.querySelectorAll(".section").forEach(sec => {
+        sec.classList.toggle("active", sec.id === `sec-${tab}`);
+      });
+      document.getElementById("pageTitle").textContent = TAB_TITLES[tab] || "نظام البصمة والورديات";
+    }
 
     function initDB() {
       return new Promise((resolve, reject) => {
-        const request = indexedDB.open(DB_NAME, DB_VERSION);
-        request.onerror = () => reject(request.error);
-        request.onsuccess = () => resolve(request.result);
-        request.onupgradeneeded = (event) => {
-          const db = event.target.result;
+        const req = indexedDB.open(DB_NAME, DB_VERSION);
+        req.onerror = () => reject(req.error);
+        req.onsuccess = () => resolve(req.result);
+        req.onupgradeneeded = (e) => {
+          const db = e.target.result;
           if (!db.objectStoreNames.contains(STORE_NAME)) {
             db.createObjectStore(STORE_NAME, { keyPath: "id" });
           }
@@ -175,30 +413,26 @@
       try {
         const db = await initDB();
         const tx = db.transaction(STORE_NAME, "readwrite");
-        const store = tx.objectStore(STORE_NAME);
-        store.put({ id: "config", state });
+        tx.objectStore(STORE_NAME).put({ id: "config", state });
         localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       } catch (err) {
-        console.error("IndexedDB Save Error:", err);
+        console.error(err);
       }
     }
 
     async function loadStateFromDB() {
       try {
         const db = await initDB();
-        return new Promise((resolve) => {
+        await new Promise((resolve) => {
           const tx = db.transaction(STORE_NAME, "readonly");
-          const store = tx.objectStore(STORE_NAME);
-          const request = store.get("config");
-          request.onsuccess = () => {
-            if (request.result && request.result.state) {
-              state = request.result.state;
-              showStatusMessage("تم استرجاع الإعدادات من قاعدة البيانات المحلية.");
+          const req = tx.objectStore(STORE_NAME).get("config");
+          req.onsuccess = () => {
+            if (req.result?.state) {
+              state = req.result.state;
+              showStatus("تم استرجاع الإعدادات من IndexedDB.");
             } else {
-              const localFallback = localStorage.getItem(STORAGE_KEY);
-              if (localFallback) {
-                state = JSON.parse(localFallback);
-              }
+              const fallback = localStorage.getItem(STORAGE_KEY);
+              if (fallback) state = JSON.parse(fallback);
             }
             state.applyLate ??= {};
             state.baseSalary ??= {};
@@ -209,14 +443,14 @@
             state.overrides ??= {};
             resolve();
           };
-          request.onerror = () => resolve();
+          req.onerror = () => resolve();
         });
       } catch (err) {
-        console.error("IndexedDB Load Error:", err);
+        console.error(err);
       }
     }
 
-    function showStatusMessage(msg) {
+    function showStatus(msg) {
       const el = document.getElementById("dbStatus");
       el.textContent = msg;
       el.style.display = "block";
@@ -244,8 +478,8 @@
       recalculate();
     }
 
-    document.getElementById("fileIn").addEventListener("change", () => loadFiles());
-    document.getElementById("fileOut").addEventListener("change", () => loadFiles());
+    document.getElementById("fileIn").addEventListener("change", loadFiles);
+    document.getElementById("fileOut").addEventListener("change", loadFiles);
 
     async function loadFiles() {
       rawLogs = [];
@@ -253,6 +487,7 @@
       for (const f of files) {
         if (f) rawLogs.push(...parseLogs(await f.text()));
       }
+      document.getElementById("logCountLabel").textContent = `السجلات المحملة: ${rawLogs.length}`;
       recalculate();
     }
 
@@ -260,7 +495,6 @@
       const names = {};
       const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
       const parsed = [];
-
       for (const line of lines) {
         const parts = line.split(/\t+| {2,}|,/).map(s => s.trim());
         const code = parts[0];
@@ -270,7 +504,6 @@
         if (maybeName) names[code] = maybeName;
         parsed.push({ code, date: match[1], time: match[2], dt: new Date(`${match[1]}T${match[2]}`) });
       }
-
       parsed.sort((a, b) => a.dt - b.dt);
       const deduped = [];
       for (const item of parsed) {
@@ -297,8 +530,8 @@
       const multDay = Number(document.getElementById("multDay").value || 1.35);
       const multNight = Number(document.getElementById("multNight").value || 1.5);
 
-      const query = (document.getElementById("searchFilter")?.value || "").trim().toLowerCase();
-      const selectedMonth = document.getElementById("monthFilter")?.value || "";
+      const query = (document.getElementById("searchFilter").value || "").trim().toLowerCase();
+      const selectedMonth = document.getElementById("monthFilter").value || "";
 
       const activeLogs = selectedMonth
         ? rawLogs.filter(log => log.date.startsWith(selectedMonth))
@@ -311,6 +544,11 @@
         employees[log.code].byDay[log.date].push(log);
       }
 
+      const filteredEmployees = Object.values(employees).filter(emp => {
+        if (!query) return true;
+        return String(emp.code).toLowerCase().includes(query) || String(emp.name).toLowerCase().includes(query);
+      });
+
       const tbody = document.querySelector("#empTable tbody");
       const thead = document.getElementById("tableHeader");
       const fridayList = document.getElementById("fridayList");
@@ -322,61 +560,40 @@
 
       let totalFridayShifts = 0;
       let totalFridayCost = 0;
-
-      const filteredEmployees = Object.values(employees).filter(emp => {
-        if (!query) return true;
-        return (
-          String(emp.code).toLowerCase().includes(query) ||
-          String(emp.name).toLowerCase().includes(query)
-        );
-      });
+      let missingCount = 0;
 
       if (selectedMonth) {
         thead.innerHTML = `
           <th>التاريخ</th>
           <th>الكود / الاسم</th>
           <th>الوردية</th>
-          <th>بصمة الدخول</th>
-          <th>بصمة الخروج</th>
+          <th>الدخول</th>
+          <th>الخروج</th>
           <th>التأخير</th>
           <th>الحالة</th>
         `;
-
         filteredEmployees.forEach(emp => {
           Object.entries(emp.byDay).sort().forEach(([date, dayLogs]) => {
             dayLogs.sort((a, b) => a.dt - b.dt);
             const first = dayLogs[0];
             const last = dayLogs.length > 1 ? dayLogs[dayLogs.length - 1] : first;
             const shift = detectShift(first.dt);
-
             const override = state.overrides[`${emp.code}_${date}`];
+
             let statusText = "مكتمل";
             let badgeClass = "badge-present";
             let lateMins = 0;
 
-            if (override === "mission") {
-              statusText = "مأمورية";
-              badgeClass = "badge-mission";
-            } else if (override === "leave") {
-              statusText = "إجازة";
-              badgeClass = "badge-leave";
-            } else if (override === "present") {
-              statusText = "حاضر (مُصحح)";
-              badgeClass = "badge-present";
-            } else if (override === "absent") {
-              statusText = "غائب";
-              badgeClass = "badge-absent";
-            } else if (dayLogs.length === 1) {
-              statusText = "بصمة واحدة";
-              badgeClass = "badge-absent";
-            }
+            if (override === "mission") { statusText = "مأمورية"; badgeClass = "badge-mission"; }
+            else if (override === "leave") { statusText = "إجازة"; badgeClass = "badge-leave"; }
+            else if (override === "present") { statusText = "حاضر (مُصحح)"; badgeClass = "badge-present"; }
+            else if (override === "absent") { statusText = "غائب"; badgeClass = "badge-absent"; }
+            else if (dayLogs.length === 1) { statusText = "بصمة واحدة"; badgeClass = "badge-absent"; }
 
             if (!["mission", "present", "leave", "absent"].includes(override || "")) {
               const mins = first.dt.getHours() * 60 + first.dt.getMinutes();
               const expected = shift === "أولى" ? 480 : shift === "ثانية" ? 960 : shift === "ثالثة" ? 1380 : null;
-              if (expected !== null && mins > expected + graceIn) {
-                lateMins = mins - expected;
-              }
+              if (expected !== null && mins > expected + graceIn) lateMins = mins - expected;
             }
 
             const tr = document.createElement("tr");
@@ -386,8 +603,8 @@
               <td>${shift}</td>
               <td class="log-row">${override && override !== "absent" ? "--" : first.time}</td>
               <td class="log-row">${dayLogs.length > 1 && override !== "absent" ? last.time : "--"}</td>
-              <td>${lateMins > 0 ? lateMins + " دقيقة" : "منضبط"}</td>
-              <td><span class="${badgeClass}">${statusText}</span></td>
+              <td>${lateMins > 0 ? `${lateMins} دقيقة` : "منضبط"}</td>
+              <td><span class="badge ${badgeClass}">${statusText}</span></td>
             `;
             tbody.appendChild(tr);
           });
@@ -397,90 +614,75 @@
           <th>الكود / الاسم</th>
           <th>الأيام</th>
           <th>مرات التأخير</th>
-          <th>إجمالي دقائق التأخير</th>
-          <th>احتساب التأخير</th>
+          <th>دقائق التأخير</th>
+          <th>الخصم</th>
           <th>مرتب أساسي</th>
           <th>حافز</th>
-          <th>إضافي نهاري (ساعة)</th>
-          <th>إضافي ليلي (ساعة)</th>
+          <th>إضافي نهاري</th>
+          <th>إضافي ليلي</th>
           <th>الصافي (بدون جمعة)</th>
         `;
+      }
 
-        filteredEmployees.forEach(emp => {
-          let lateCount = 0;
-          let lateMinutes = 0;
-          let autoFriday = 0;
-          let effectiveDays = 0;
-          const fridayDates = [];
-          const missingDays = [];
+      filteredEmployees.forEach(emp => {
+        let lateCount = 0;
+        let lateMinutes = 0;
+        let autoFriday = 0;
+        let effectiveDays = 0;
+        const fridayDates = [];
 
-          for (const [date, dayLogs] of Object.entries(emp.byDay)) {
-            dayLogs.sort((a, b) => a.dt - b.dt);
-            const first = dayLogs[0];
-            const shift = detectShift(first.dt);
-            const override = state.overrides[`${emp.code}_${date}`];
+        for (const [date, dayLogs] of Object.entries(emp.byDay)) {
+          dayLogs.sort((a, b) => a.dt - b.dt);
+          const first = dayLogs[0];
+          const shift = detectShift(first.dt);
+          const override = state.overrides[`${emp.code}_${date}`];
 
-            if (shift.startsWith("جمعة")) {
-              autoFriday += 1;
-              fridayDates.push(date);
-            }
-
-            if (override !== "absent" && override !== "leave") {
-              effectiveDays += 1;
-            }
-
-            if (dayLogs.length === 1 && !override) {
-              missingDays.push({ date, shift });
-            }
-
-            if (!["mission", "present", "leave", "absent"].includes(override || "")) {
-              const mins = first.dt.getHours() * 60 + first.dt.getMinutes();
-              const expected = shift === "أولى" ? 480 : shift === "ثانية" ? 960 : shift === "ثالثة" ? 1380 : null;
-              if (expected !== null && mins > expected + graceIn) {
-                lateCount += 1;
-                lateMinutes += (mins - expected);
-              }
-            }
+          if (shift.startsWith("جمعة")) {
+            autoFriday += 1;
+            fridayDates.push(date);
           }
+          if (override !== "absent" && override !== "leave") effectiveDays += 1;
 
-          missingDays.forEach(miss => {
-            const row = document.createElement("div");
-            row.className = "missing-item";
-            const override = state.overrides[`${emp.code}_${miss.date}`];
-
-            row.innerHTML = `
-              <div class="missing-item-header">
+          if (dayLogs.length === 1 && !override) {
+            missingCount += 1;
+            const item = document.createElement("div");
+            item.className = "missing-item";
+            item.innerHTML = `
+              <div style="display:flex;justify-content:space-between">
                 <strong>${emp.name} (#${emp.code})</strong>
-                <span class="muted">${miss.date} - ${miss.shift}</span>
+                <span class="muted">${date} - ${shift}</span>
               </div>
-              <div style="font-size:11px; color:#dc2626;">تنبيه: سجل بصمة واحدة فقط.</div>
               <div class="missing-actions">
-                <button type="button" class="${override === "mission" ? "btn-on" : ""}" onclick="setOverride('${emp.code}', '${miss.date}', 'mission')">مأمورية</button>
-                <button type="button" class="${override === "present" ? "btn-on" : ""}" onclick="setOverride('${emp.code}', '${miss.date}', 'present')">حاضر</button>
-                <button type="button" class="${override === "leave" ? "btn-on" : ""}" style="background:#4f46e5" onclick="setOverride('${emp.code}', '${miss.date}', 'leave')">إجازة</button>
-                <button type="button" style="background:#dc2626" onclick="setOverride('${emp.code}', '${miss.date}', 'absent')">غائب</button>
-                ${override ? `<button type="button" class="btn-off" onclick="setOverride('${emp.code}', '${miss.date}', '')">إلغاء</button>` : ""}
+                <button type="button" onclick="setOverride('${emp.code}','${date}','mission')">مأمورية</button>
+                <button type="button" class="btn-on" onclick="setOverride('${emp.code}','${date}','present')">حاضر</button>
+                <button type="button" style="background:#4f46e5" onclick="setOverride('${emp.code}','${date}','leave')">إجازة</button>
+                <button type="button" class="btn-danger" onclick="setOverride('${emp.code}','${date}','absent')">غائب</button>
               </div>
             `;
-            missingList.appendChild(row);
-          });
+            missingList.appendChild(item);
+          }
 
+          if (!["mission", "present", "leave", "absent"].includes(override || "")) {
+            const mins = first.dt.getHours() * 60 + first.dt.getMinutes();
+            const expected = shift === "أولى" ? 480 : shift === "ثانية" ? 960 : shift === "ثالثة" ? 1380 : null;
+            if (expected !== null && mins > expected + graceIn) {
+              lateCount += 1;
+              lateMinutes += (mins - expected);
+            }
+          }
+        }
+
+        if (!selectedMonth) {
           const applyLate = state.applyLate[emp.code] ?? true;
           const baseSalary = Number(state.baseSalary[emp.code] || 0);
           const bonus = Number(state.bonus[emp.code] || 0);
-          const otDayHours = Number(state.otDay[emp.code] || 0);
-          const otNightHours = Number(state.otNight[emp.code] || 0);
+          const otDay = Number(state.otDay[emp.code] || 0);
+          const otNight = Number(state.otNight[emp.code] || 0);
 
           const lateDeduction = applyLate ? lateMinutes * lateRate : 0;
-          const baseHourlyRate = (baseSalary / 26) / 8;
-          const otPay = (otDayHours * baseHourlyRate * multDay) + (otNightHours * baseHourlyRate * multNight);
-
+          const hourly = (baseSalary / 26) / 8;
+          const otPay = (otDay * hourly * multDay) + (otNight * hourly * multNight);
           const netWithoutFriday = Math.max(0, baseSalary + bonus + otPay - lateDeduction);
-
-          const fridayShifts = state.fridayShifts[emp.code] ?? autoFriday;
-          const fridayCost = fridayShifts * fridayRate;
-          totalFridayShifts += fridayShifts;
-          totalFridayCost += fridayCost;
 
           const tr = document.createElement("tr");
           tr.innerHTML = `
@@ -488,57 +690,54 @@
             <td>${effectiveDays}</td>
             <td>${lateCount}</td>
             <td>${lateMinutes}</td>
-            <td>
-              <button class="${applyLate ? "btn-on" : "btn-off"}" onclick="toggleLate('${emp.code}')">
-                ${applyLate ? "محتسب" : "ملغي"}
-              </button>
-            </td>
-            <td><input type="number" value="${baseSalary}" style="width:75px" onchange="setField('baseSalary','${emp.code}',this.value)" /></td>
-            <td><input type="number" value="${bonus}" style="width:65px" onchange="setField('bonus','${emp.code}',this.value)" /></td>
-            <td><input type="number" value="${otDayHours}" style="width:65px" onchange="setField('otDay','${emp.code}',this.value)" /></td>
-            <td><input type="number" value="${otNightHours}" style="width:65px" onchange="setField('otNight','${emp.code}',this.value)" /></td>
+            <td><button class="${applyLate ? "btn-on" : "btn-off"}" onclick="toggleLate('${emp.code}')">${applyLate ? "محتسب" : "ملغي"}</button></td>
+            <td><input type="number" value="${baseSalary}" style="width:80px" onchange="setField('baseSalary','${emp.code}',this.value)" /></td>
+            <td><input type="number" value="${bonus}" style="width:70px" onchange="setField('bonus','${emp.code}',this.value)" /></td>
+            <td><input type="number" value="${otDay}" style="width:70px" onchange="setField('otDay','${emp.code}',this.value)" /></td>
+            <td><input type="number" value="${otNight}" style="width:70px" onchange="setField('otNight','${emp.code}',this.value)" /></td>
             <td><strong>${netWithoutFriday.toFixed(0)}</strong></td>
           `;
           tbody.appendChild(tr);
+        }
 
-          const side = document.createElement("div");
-          side.className = "sidebar-item";
-          side.innerHTML = `
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-              <strong>${emp.name}</strong>
-              <span class="muted">#${emp.code}</span>
-            </div>
-            <div style="margin-top:8px; font-size:11px;">
-              <strong style="color:#4b5563;">تواريخ الجمع المحتسبة:</strong>
-              <div style="margin-top:4px; color:#1f2937; background:#eeeeee; padding:4px 8px; border-radius:4px; word-break:break-all;">
-                ${fridayDates.length > 0 ? fridayDates.join("، ") : "لا يوجد"}
-              </div>
-            </div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">
-              <div>
-                <label>عدد الجمع</label>
-                <input type="number" min="0" value="${fridayShifts}" onchange="setField('fridayShifts','${emp.code}',this.value)" />
-              </div>
-              <div>
-                <label>تكلفة الجمعة</label>
-                <input type="text" value="${fridayCost}" readonly />
-              </div>
-            </div>
-          `;
-          fridayList.appendChild(side);
-        });
+        const fridayShifts = state.fridayShifts[emp.code] ?? autoFriday;
+        const fridayCost = fridayShifts * fridayRate;
+        totalFridayShifts += fridayShifts;
+        totalFridayCost += fridayCost;
+
+        const fCard = document.createElement("div");
+        fCard.className = "friday-card";
+        fCard.innerHTML = `
+          <div style="display:flex;justify-content:space-between">
+            <strong>${emp.name}</strong>
+            <span class="muted">#${emp.code}</span>
+          </div>
+          <div class="dates-box">${fridayDates.length ? fridayDates.join("، ") : "لا توجد جمع مسجلة"}</div>
+          <div class="grid" style="margin-top:8px">
+            <div><label>عدد الجمع</label><input type="number" min="0" value="${fridayShifts}" onchange="setField('fridayShifts','${emp.code}',this.value)" /></div>
+            <div><label>التكلفة</label><input type="text" value="${fridayCost}" readonly /></div>
+          </div>
+        `;
+        fridayList.appendChild(fCard);
+      });
+
+      if (!tbody.innerHTML) {
+        tbody.innerHTML = `<tr><td colspan="10" class="muted" style="text-align:center;padding:18px">${rawLogs.length ? "لا توجد نتائج مطابقة." : "ارفع ملفات الدخول والخروج من القائمة الجانبية للبدء."}</td></tr>`;
       }
-
-      if (!filteredEmployees.length && rawLogs.length) {
-        tbody.innerHTML = `<tr><td colspan="10" class="muted" style="text-align:center;padding:16px">لا توجد نتائج مطابقة للفلتر.</td></tr>`;
-      }
-
       if (!missingList.innerHTML) {
-        missingList.innerHTML = `<div class="muted">لا توجد تجاوزات أو بصمات ناقصة تتطلب المعالجة.</div>`;
+        missingList.innerHTML = `<div class="muted">لا توجد تجاوزات أو بصمات ناقصة معلقة.</div>`;
       }
 
       document.getElementById("fridayTotalShifts").textContent = totalFridayShifts;
       document.getElementById("fridayTotalCost").textContent = totalFridayCost;
+
+      document.getElementById("pillEmp").textContent = filteredEmployees.length;
+      document.getElementById("pillFriday").textContent = totalFridayShifts;
+      document.getElementById("pillMissing").textContent = missingCount;
+
+      document.getElementById("statEmp").textContent = filteredEmployees.length;
+      document.getElementById("statFriday").textContent = totalFridayShifts;
+      document.getElementById("statMissing").textContent = missingCount;
     }
 
     async function toggleLate(code) {
@@ -565,54 +764,35 @@
     }
 
     function exportDB() {
-      const dbData = JSON.stringify(state, null, 2);
-      const blob = new Blob([dbData], { type: "application/json" });
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
       a.download = "system_backup.json";
       a.click();
-      showStatusMessage("تم تصدير نسخة احتياطية من إعدادات النظام.");
+      showStatus("تم حفظ نسخة احتياطية من بيانات النظام.");
     }
 
-    async function importDB(event) {
-      const file = event.target.files[0];
+    async function importDB(e) {
+      const file = e.target.files[0];
       if (!file) return;
-      const reader = new FileReader();
-      reader.onload = async (e) => {
-        try {
-          state = JSON.parse(e.target.result);
-          await saveStateToDB();
-          recalculate();
-          showStatusMessage("تم استرجاع الإعدادات بنجاح من الملف.");
-        } catch (err) {
-          alert("ملف الاسترجاع غير صالح.");
-        }
-      };
-      reader.readAsText(file);
+      try {
+        state = JSON.parse(await file.text());
+        await saveStateToDB();
+        recalculate();
+        showStatus("تم استرجاع بيانات النظام بنجاح.");
+      } catch {
+        alert("ملف الاسترجاع غير صالح.");
+      }
     }
 
     async function clearAllData() {
-      if (!confirm("تنبيه: سيتم مسح جميع الإعدادات المحلية والمعدلات. هل أنت متأكد؟")) return;
-      try {
-        const db = await initDB();
-        const tx = db.transaction(STORE_NAME, "readwrite");
-        const store = tx.objectStore(STORE_NAME);
-        store.clear();
-        localStorage.removeItem(STORAGE_KEY);
-        state = {
-          applyLate: {},
-          baseSalary: {},
-          bonus: {},
-          fridayShifts: {},
-          otDay: {},
-          otNight: {},
-          overrides: {}
-        };
-        recalculate();
-        showStatusMessage("تم مسح الذاكرة بالكامل والعودة للقيم الافتراضية.");
-      } catch (err) {
-        console.error("Clear Data Error:", err);
-      }
+      if (!confirm("سيتم مسح جميع الإعدادات والتعديلات المحلية. هل أنت متأكد؟")) return;
+      const db = await initDB();
+      db.transaction(STORE_NAME, "readwrite").objectStore(STORE_NAME).clear();
+      localStorage.removeItem(STORAGE_KEY);
+      state = { applyLate: {}, baseSalary: {}, bonus: {}, fridayShifts: {}, otDay: {}, otNight: {}, overrides: {} };
+      recalculate();
+      showStatus("تم مسح الذاكرة بالكامل.");
     }
 
     window.addEventListener("DOMContentLoaded", async () => {
