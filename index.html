@@ -148,9 +148,13 @@
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     }
 
-    function clearFilters() {
+    function resetFiltersOnStart() {
       document.getElementById("searchFilter").value = "";
       document.getElementById("monthFilter").value = "";
+    }
+
+    function clearFilters() {
+      resetFiltersOnStart();
       recalculate();
     }
 
@@ -484,6 +488,11 @@
       a.download = "master_payroll_report.csv";
       a.click();
     }
+
+    window.addEventListener("DOMContentLoaded", () => {
+      resetFiltersOnStart();
+      recalculate();
+    });
   </script>
 </body>
 </html>
