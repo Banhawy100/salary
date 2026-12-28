@@ -288,7 +288,7 @@
           <div class="filter-bar">
             <div class="filter-group">
               <label for="searchFilter">بحث بالكود أو الاسم</label>
-              <input type="text" id="searchFilter" oninput="recalculate()" placeholder="مثال: 164 أو اسم الموظف..." />
+              <input type="text" id="searchFilter" oninput="recalculate()" placeholder="مثال: 191 أو اسم الموظف..." />
             </div>
             <div class="filter-group">
               <label for="monthFilter">الشهر والسنة (عرض يومي تفصيلي)</label>
@@ -379,9 +379,9 @@
   </div>
 
   <script>
-    const STORAGE_KEY = "attendance_master_v4";
+    const STORAGE_KEY = "attendance_master_v5";
     const DB_NAME = "AttendanceSystemDB";
-    const DB_VERSION = 2;
+    const DB_VERSION = 3;
     const STORE_NAME = "systemData";
     const LOGS_STORE = "attendanceLogs";
 
@@ -489,13 +489,16 @@
           const req = tx.objectStore(LOGS_STORE).getAll();
           req.onsuccess = () => {
             const rows = req.result || [];
-            rawLogs = rows.map(r => ({
-              code: r.code,
-              name: r.name,
-              date: r.date,
-              time: r.time,
-              dt: new Date(`${r.date}T${r.time}`)
-            }));
+            rawLogs = rows
+              .map(r => ({
+                code: r.code,
+                name: r.name,
+                date: r.date,
+                time: r.time,
+                type: r.type || "unknown",
+                dt: new Date(`${r.date}T${r.time}`)
+              }))
+              .sort((a, b) => a.dt - b.dt);
             document.getElementById("logCountLabel").textContent = `السجلات المحفوظة: ${rawLogs.length}`;
             resolve();
           };
@@ -512,28 +515,32 @@
       const store = tx.objectStore(LOGS_STORE);
 
       const existingMap = new Map(
-        rawLogs.map(item => [`${item.code}|${item.date}|${item.time}`, item])
+        rawLogs.map(item => [`${item.code}|${item.date}|${item.time}|${item.type}`, item])
       );
 
       let addedCount = 0;
       for (const item of incomingLogs) {
-        const exactKey = `${item.code}|${item.date}|${item.time}`;
+        const type = item.type || "unknown";
+        const exactKey = `${item.code}|${item.date}|${item.time}|${type}`;
         if (existingMap.has(exactKey)) continue;
 
         const sameDayNear = rawLogs.some(
           prev => prev.code === item.code &&
                   prev.date === item.date &&
+                  prev.type === type &&
                   Math.abs(item.dt - prev.dt) / 1000 < 180
         );
         if (sameDayNear) continue;
 
-        existingMap.set(exactKey, item);
+        const record = { ...item, type };
+        existingMap.set(exactKey, record);
         store.put({
           key: exactKey,
-          code: item.code,
-          name: item.name,
-          date: item.date,
-          time: item.time
+          code: record.code,
+          name: record.name,
+          date: record.date,
+          time: record.time,
+          type: record.type
         });
         addedCount += 1;
       }
@@ -590,7 +597,7 @@
     document.getElementById("fileIn").addEventListener("change", async (e) => {
       const f = e.target.files[0];
       if (!f) return;
-      await appendLogsToDB(parseLogs(await f.text()));
+      await appendLogsToDB(parseLogs(await f.text(), "in"));
       e.target.value = "";
       recalculate();
     });
@@ -598,33 +605,62 @@
     document.getElementById("fileOut").addEventListener("change", async (e) => {
       const f = e.target.files[0];
       if (!f) return;
-      await appendLogsToDB(parseLogs(await f.text()));
+      await appendLogsToDB(parseLogs(await f.text(), "out"));
       e.target.value = "";
       recalculate();
     });
 
-    function parseLogs(text) {
+    function parseLogs(text, fallbackType = "unknown") {
       const names = {};
       const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
       const parsed = [];
+
       for (const line of lines) {
-        const parts = line.split(/\t+| {2,}|,/).map(s => s.trim());
+        const parts = line.split(/\t+| {2,}|,/).map(s => s.trim()).filter(Boolean);
         const code = parts[0];
         const match = line.match(/(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2}:\d{2})/);
         if (!code || !match) continue;
+
         const maybeName = parts[1] && !/^\d{4}-\d{2}-\d{2}/.test(parts[1]) ? parts[1] : "";
         if (maybeName) names[code] = maybeName;
-        parsed.push({ code, date: match[1], time: match[2], dt: new Date(`${match[1]}T${match[2]}`) });
+
+        const tail = line.trim().split(/\s+/);
+        const lastFlag = tail[tail.length - 1];
+        let type = fallbackType;
+        if (lastFlag === "0") type = "in";
+        else if (lastFlag === "1") type = "out";
+
+        parsed.push({
+          code,
+          date: match[1],
+          time: match[2],
+          type,
+          dt: new Date(`${match[1]}T${match[2]}`)
+        });
       }
+
       parsed.sort((a, b) => a.dt - b.dt);
       const deduped = [];
       for (const item of parsed) {
         item.name = names[item.code] || `موظف ${item.code}`;
-        const prev = deduped.findLast(x => x.code === item.code && x.date === item.date);
+        const prev = deduped.findLast(
+          x => x.code === item.code && x.date === item.date && x.type === item.type
+        );
         if (prev && Math.abs(item.dt - prev.dt) / 1000 < 180) continue;
         deduped.push(item);
       }
       return deduped;
+    }
+
+    function splitInOut(dayLogs) {
+      const sorted = [...dayLogs].sort((a, b) => a.dt - b.dt);
+      const ins = sorted.filter(x => x.type === "in");
+      const outs = sorted.filter(x => x.type === "out");
+
+      const firstIn = ins[0] || (outs.length === 0 ? sorted[0] : null);
+      const lastOut = outs[outs.length - 1] || (ins.length === 0 && sorted.length > 1 ? sorted[sorted.length - 1] : null);
+
+      return { firstIn, lastOut, ins, outs };
     }
 
     function detectShift(dt) {
@@ -688,10 +724,9 @@
         `;
         filteredEmployees.forEach(emp => {
           Object.entries(emp.byDay).sort().forEach(([date, dayLogs]) => {
-            dayLogs.sort((a, b) => a.dt - b.dt);
-            const first = dayLogs[0];
-            const last = dayLogs.length > 1 ? dayLogs[dayLogs.length - 1] : first;
-            const shift = detectShift(first.dt);
+            const { firstIn, lastOut } = splitInOut(dayLogs);
+            const refDt = (firstIn || lastOut).dt;
+            const shift = detectShift(refDt);
             const override = state.overrides[`${emp.code}_${date}`];
 
             let statusText = "مكتمل";
@@ -702,10 +737,10 @@
             else if (override === "leave") { statusText = "إجازة"; badgeClass = "badge-leave"; }
             else if (override === "present") { statusText = "حاضر (مُصحح)"; badgeClass = "badge-present"; }
             else if (override === "absent") { statusText = "غائب"; badgeClass = "badge-absent"; }
-            else if (dayLogs.length === 1) { statusText = "بصمة واحدة"; badgeClass = "badge-absent"; }
+            else if (!firstIn || !lastOut) { statusText = "بصمة ناقصة"; badgeClass = "badge-absent"; }
 
-            if (!["mission", "present", "leave", "absent"].includes(override || "")) {
-              const mins = first.dt.getHours() * 60 + first.dt.getMinutes();
+            if (!["mission", "present", "leave", "absent"].includes(override || "") && firstIn) {
+              const mins = firstIn.dt.getHours() * 60 + firstIn.dt.getMinutes();
               const expected = shift === "أولى" ? 480 : shift === "ثانية" ? 960 : shift === "ثالثة" ? 1380 : null;
               if (expected !== null && mins > expected + graceIn) lateMins = mins - expected;
             }
@@ -715,8 +750,8 @@
               <td>${date}</td>
               <td><strong>${emp.code}</strong> ${emp.name}</td>
               <td>${shift}</td>
-              <td class="log-row">${override && override !== "absent" ? "--" : first.time}</td>
-              <td class="log-row">${dayLogs.length > 1 && override !== "absent" ? last.time : "--"}</td>
+              <td class="log-row">${override && override !== "absent" ? "--" : (firstIn ? firstIn.time : "--")}</td>
+              <td class="log-row">${override && override !== "absent" ? "--" : (lastOut ? lastOut.time : "--")}</td>
               <td>${lateMins > 0 ? `${lateMins} دقيقة` : "منضبط"}</td>
               <td><span class="badge ${badgeClass}">${statusText}</span></td>
             `;
@@ -743,14 +778,14 @@
           let effectiveDays = 0;
 
           for (const [date, dayLogs] of Object.entries(emp.byDay)) {
-            dayLogs.sort((a, b) => a.dt - b.dt);
-            const first = dayLogs[0];
-            const shift = detectShift(first.dt);
+            const { firstIn, lastOut } = splitInOut(dayLogs);
+            const refDt = (firstIn || lastOut).dt;
+            const shift = detectShift(refDt);
             const override = state.overrides[`${emp.code}_${date}`];
 
             if (override !== "absent" && override !== "leave") effectiveDays += 1;
-            if (!["mission", "present", "leave", "absent"].includes(override || "")) {
-              const mins = first.dt.getHours() * 60 + first.dt.getMinutes();
+            if (!["mission", "present", "leave", "absent"].includes(override || "") && firstIn) {
+              const mins = firstIn.dt.getHours() * 60 + firstIn.dt.getMinutes();
               const expected = shift === "أولى" ? 480 : shift === "ثانية" ? 960 : shift === "ثالثة" ? 1380 : null;
               if (expected !== null && mins > expected + graceIn) {
                 lateCount += 1;
@@ -792,8 +827,8 @@
         const fridayDates = [];
 
         for (const [date, dayLogs] of Object.entries(emp.byDay)) {
-          dayLogs.sort((a, b) => a.dt - b.dt);
-          const shift = detectShift(dayLogs[0].dt);
+          const { firstIn, lastOut } = splitInOut(dayLogs);
+          const shift = detectShift((firstIn || lastOut).dt);
           if (shift.startsWith("جمعة")) {
             autoFriday += 1;
             fridayDates.push(date);
@@ -823,18 +858,18 @@
 
       filteredExceptionEmployees.forEach(emp => {
         for (const [date, dayLogs] of Object.entries(emp.byDay)) {
-          dayLogs.sort((a, b) => a.dt - b.dt);
-          const shift = detectShift(dayLogs[0].dt);
+          const { firstIn, lastOut } = splitInOut(dayLogs);
+          const shift = detectShift((firstIn || lastOut).dt);
           const override = state.overrides[`${emp.code}_${date}`];
 
-          if (dayLogs.length === 1 && !override) {
+          if ((!firstIn || !lastOut) && !override) {
             missingCount += 1;
             const item = document.createElement("div");
             item.className = "missing-item";
             item.innerHTML = `
               <div style="display:flex;justify-content:space-between">
                 <strong>${emp.name} (#${emp.code})</strong>
-                <span class="muted">${date} - ${shift}</span>
+                <span class="muted">${date} - ${shift} (دخول: ${firstIn?.time || "مفقود"} | خروج: ${lastOut?.time || "مفقود"})</span>
               </div>
               <div class="missing-actions">
                 <button type="button" onclick="setOverride('${emp.code}','${date}','mission')">مأمورية</button>
@@ -897,7 +932,7 @@
       const backup = {
         state,
         logsCount: rawLogs.length,
-        logs: rawLogs.map(l => ({ code: l.code, name: l.name, date: l.date, time: l.time }))
+        logs: rawLogs.map(l => ({ code: l.code, name: l.name, date: l.date, time: l.time, type: l.type }))
       };
       const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
       const a = document.createElement("a");
@@ -920,6 +955,7 @@
             name: l.name,
             date: l.date,
             time: l.time,
+            type: l.type || "unknown",
             dt: new Date(`${l.date}T${l.time}`)
           }));
           await appendLogsToDB(restoredLogs);
