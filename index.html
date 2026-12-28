@@ -4,7 +4,6 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>نظام البصمة والورديات المتقدم</title>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <style>
     :root {
       --bg: #f1f5f9;
@@ -158,8 +157,8 @@
     }
     button:hover { background: var(--accent-hover); }
     .btn-off { background: #64748b; }
-    .btn-on { background: #059669; }
-    .btn-danger { background: #dc2626; }
+    .btn-on { background: var(--ok); }
+    .btn-danger { background: var(--danger); }
     .filter-bar {
       display: flex;
       gap: 10px;
@@ -264,11 +263,11 @@
       <div class="sidebar-files">
         <div>
           <label for="fileIn">1. إضافة ملف دخول (In)</label>
-          <input type="file" id="fileIn" accept=".dat,.txt,.csv,.xls,.xlsx" />
+          <input type="file" id="fileIn" accept=".dat,.txt,.csv" />
         </div>
         <div>
           <label for="fileOut">2. إضافة ملف خروج (Out)</label>
-          <input type="file" id="fileOut" accept=".dat,.txt,.csv,.xls,.xlsx" />
+          <input type="file" id="fileOut" accept=".dat,.txt,.csv" />
         </div>
         <div class="muted" style="color:#94a3b8" id="logCountLabel">السجلات المحفوظة: 0</div>
       </div>
@@ -299,7 +298,7 @@
               <button type="button" class="btn-off" onclick="clearFilters('employees')">مسح الفلاتر</button>
             </div>
             <div style="min-width:130px;">
-              <button type="button" style="background:#059669" onclick="exportCSV()">تصدير CSV</button>
+              <button type="button" style="background:var(--ok)" onclick="exportCSV()">تصدير CSV</button>
             </div>
           </div>
 
@@ -591,7 +590,7 @@
     document.getElementById("fileIn").addEventListener("change", async (e) => {
       const f = e.target.files[0];
       if (!f) return;
-      await appendLogsToDB(await parseFile(f));
+      await appendLogsToDB(parseLogs(await f.text()));
       e.target.value = "";
       recalculate();
     });
@@ -599,95 +598,24 @@
     document.getElementById("fileOut").addEventListener("change", async (e) => {
       const f = e.target.files[0];
       if (!f) return;
-      await appendLogsToDB(await parseFile(f));
+      await appendLogsToDB(parseLogs(await f.text()));
       e.target.value = "";
       recalculate();
     });
 
-    async function parseFile(file) {
-      const name = file.name.toLowerCase();
-      if (name.endsWith('.xlsx') || name.endsWith('.xls')) {
-        const data = await file.arrayBuffer();
-        const workbook = XLSX.read(data, { type: 'array' });
-        const sheetName = workbook.SheetNames[0];
-        const sheet = workbook.Sheets[sheetName];
-        
-        const rows = XLSX.utils.sheet_to_json(sheet, {
-          header: 1,
-          defval: ""
-        });
-
-        const textLines = rows.map(row => {
-          if (!Array.isArray(row)) return "";
-          return row.join("\t");
-        }).filter(Boolean);
-
-        return parseLogsText(textLines.join("\n"));
-      } else {
-        return parseLogsText(await file.text());
-      }
-    }
-
-    function parseLogsText(text) {
+    function parseLogs(text) {
       const names = {};
       const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
       const parsed = [];
-      
       for (const line of lines) {
-        const parts = line.split(/\t+| {2,}|,/).map(s => s.trim()).filter(Boolean);
-        if (parts.length === 0) continue;
-
-        let code = null;
-        let date = null;
-        let time = null;
-        let nameCandidate = null;
-
-        for (const part of parts) {
-          if (!date && /(\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}[-/]\d{4})/.test(part)) {
-            const match = part.match(/(\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}[-/]\d{4})/);
-            if (match) {
-              const dateParts = match[1].split(/[-/]/);
-              if (dateParts[0].length === 4) {
-                date = `${dateParts[0]}-${dateParts[1].padStart(2, '0')}-${dateParts[2].padStart(2, '0')}`;
-              } else {
-                date = `${dateParts[2]}-${dateParts[1].padStart(2, '0')}-${dateParts[0].padStart(2, '0')}`;
-              }
-              continue;
-            }
-          }
-
-          if (!time && /\b\d{1,2}:\d{2}(?::\d{2})?\b/.test(part)) {
-            const match = part.match(/\b(\d{1,2}:\d{2})(?::\d{2})?\b/);
-            if (match) {
-              const timeParts = match[1].split(':');
-              time = `${timeParts[0].padStart(2, '0')}:${timeParts[1].padStart(2, '0')}:00`;
-              continue;
-            }
-          }
-
-          if (!code && /^\d+$/.test(part) && part.length < 10) {
-            code = part;
-            continue;
-          }
-
-          if (!nameCandidate && /^[^\d]+$/.test(part) && part.length > 2) {
-            nameCandidate = part;
-          }
-        }
-
-        if (code && date && time) {
-          if (nameCandidate) {
-            names[code] = nameCandidate;
-          }
-          parsed.push({
-            code,
-            date,
-            time,
-            dt: new Date(`${date}T${time}`)
-          });
-        }
+        const parts = line.split(/\t+| {2,}|,/).map(s => s.trim());
+        const code = parts[0];
+        const match = line.match(/(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2}:\d{2})/);
+        if (!code || !match) continue;
+        const maybeName = parts[1] && !/^\d{4}-\d{2}-\d{2}/.test(parts[1]) ? parts[1] : "";
+        if (maybeName) names[code] = maybeName;
+        parsed.push({ code, date: match[1], time: match[2], dt: new Date(`${match[1]}T${match[2]}`) });
       }
-
       parsed.sort((a, b) => a.dt - b.dt);
       const deduped = [];
       for (const item of parsed) {
