@@ -447,12 +447,16 @@
       <section id="sec-friday" class="section">
         <div class="card">
           <h3 style="margin-top:0">قائمة الجمعة المنفصلة وتواريخ الحضور</h3>
-          <p class="muted">تحسب بمعزل تام عن المرتب الأساسي والحافز مع عرض تواريخ الجمع الفعلية لكل موظف.</p>
+          <p class="muted">تحسب بمعزل تام عن المرتب الأساسي والحافز مع عرض تواريخ الجمع الفعلية لكل موظف (باستثناء الأيام المستهلكة لليوم السابق أو الغياب/الإجازة).</p>
 
           <div class="filter-bar">
             <div class="filter-group">
               <label for="fridaySearchFilter">بحث في قائمة الجمعة (الكود الدقيق أو الاسم)</label>
               <input type="text" id="fridaySearchFilter" placeholder="اكتب كود أو اسم الموظف..." />
+            </div>
+            <div class="filter-group" style="max-width:210px;">
+              <label for="fridayDateFilter">فلتر بالتاريخ (يوم جمعة)</label>
+              <input type="date" id="fridayDateFilter" />
             </div>
             <div style="min-width:120px;">
               <button type="button" class="btn-off" id="btnClearFridayFilter">مسح البحث</button>
@@ -476,6 +480,10 @@
             <div class="filter-group">
               <label for="exceptionsSearchFilter">بحث في التجاوزات (الكود الدقيق أو الاسم)</label>
               <input type="text" id="exceptionsSearchFilter" placeholder="اكتب كود أو اسم الموظف..." />
+            </div>
+            <div class="filter-group" style="max-width:210px;">
+              <label for="exceptionsDateFilter">فلتر بالتاريخ</label>
+              <input type="date" id="exceptionsDateFilter" />
             </div>
             <div style="min-width:120px;">
               <button type="button" class="btn-off" id="btnClearExceptionsFilter">مسح البحث</button>
@@ -817,8 +825,12 @@
     }
 
     function resetFiltersOnStart() {
-      ["searchFilter", "monthFilter", "fridaySearchFilter", "exceptionsSearchFilter", "salarySearchFilter", "leaveSearchFilter"]
-        .forEach(id => { const el = document.getElementById(id); if (el) el.value = ""; });
+      [
+        "searchFilter", "monthFilter",
+        "fridaySearchFilter", "fridayDateFilter",
+        "exceptionsSearchFilter", "exceptionsDateFilter",
+        "salarySearchFilter", "leaveSearchFilter"
+      ].forEach(id => { const el = document.getElementById(id); if (el) el.value = ""; });
     }
 
     function clearFilters(section = "all") {
@@ -826,8 +838,14 @@
         document.getElementById("searchFilter").value = "";
         document.getElementById("monthFilter").value = "";
       }
-      if (section === "friday" || section === "all") document.getElementById("fridaySearchFilter").value = "";
-      if (section === "exceptions" || section === "all") document.getElementById("exceptionsSearchFilter").value = "";
+      if (section === "friday" || section === "all") {
+        document.getElementById("fridaySearchFilter").value = "";
+        document.getElementById("fridayDateFilter").value = "";
+      }
+      if (section === "exceptions" || section === "all") {
+        document.getElementById("exceptionsSearchFilter").value = "";
+        document.getElementById("exceptionsDateFilter").value = "";
+      }
       recalculate();
     }
 
@@ -1110,7 +1128,9 @@
 
       const empQuery = document.getElementById("searchFilter").value || "";
       const fridayQuery = document.getElementById("fridaySearchFilter").value || "";
+      const fridayDateFilter = document.getElementById("fridayDateFilter")?.value || "";
       const exceptionsQuery = document.getElementById("exceptionsSearchFilter").value || "";
+      const exceptionsDateFilter = document.getElementById("exceptionsDateFilter")?.value || "";
       const selectedMonth = document.getElementById("monthFilter").value || "";
 
       const employees = {};
@@ -1336,9 +1356,47 @@
       }
 
       filteredFridayEmployees.forEach(emp => {
-        const fridayDates = Object.keys(resolvedByEmp[emp.code] || {}).sort().filter(isFridayDate);
-        const autoFriday = fridayDates.length;
-        const fridayShifts = Number(state.fridayShifts[emp.code] ?? autoFriday);
+        const dayMap = resolvedByEmp[emp.code] || {};
+        const leaveDatesSet = getLeaveDatesSet(emp.code);
+
+        const attendedFridayEntries = Object.keys(dayMap)
+          .sort()
+          .filter(isFridayDate)
+          .map(date => {
+            const info = dayMap[date];
+            const override = getDayOverride(emp.code, date, leaveDatesSet);
+
+            if (!info || override === "absent" || override === "leave") return null;
+            if (!info.firstIn && info.consumedAsPrevOut && !info.lastOut) return null;
+
+            const hasAttendance =
+              override === "present" ||
+              override === "mission" ||
+              Boolean(info.firstIn) ||
+              Boolean(info.lastOut) ||
+              Boolean(info.rolloverOut);
+
+            if (!hasAttendance) return null;
+
+            const shiftCount = Math.max(
+              1,
+              (info.pairs || []).filter(p => p.inLog || p.outLog).length
+            );
+
+            return { date, shiftCount };
+          })
+          .filter(Boolean);
+
+        const visibleFridayEntries = fridayDateFilter
+          ? attendedFridayEntries.filter(x => x.date === fridayDateFilter)
+          : attendedFridayEntries;
+
+        if (fridayDateFilter && !visibleFridayEntries.length) return;
+
+        const fridayDates = visibleFridayEntries.map(x => x.date);
+        const autoFriday = visibleFridayEntries.reduce((s, x) => s + x.shiftCount, 0);
+        const hasManualOverride = !fridayDateFilter && state.fridayShifts[emp.code] !== undefined;
+        const fridayShifts = Number(hasManualOverride ? state.fridayShifts[emp.code] : autoFriday);
         const fridayCost = fridayShifts * fridayRate;
         totalFridayShifts += fridayShifts;
         totalFridayCost += fridayCost;
@@ -1346,15 +1404,16 @@
         const fCard = document.createElement("div");
         fCard.className = "friday-card";
         fCard.innerHTML = `
-          <div style="display:flex;justify-content:space-between">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
             <strong>${escapeHtml(emp.name)}</strong>
             <span class="muted">#${escapeHtml(emp.code)}</span>
           </div>
-          <div class="dates-box">${fridayDates.length ? escapeHtml(fridayDates.join("، ")) : "لا توجد جمع مسجلة"}</div>
+          <div class="dates-box">${fridayDates.length ? escapeHtml(fridayDates.join("، ")) : "لا توجد جمع حاضرة مسجلة"}</div>
           <div class="grid" style="margin-top:8px">
-            <div><label>عدد الجمع</label><input type="number" min="0" data-field="fridayShifts" data-code="${escapeHtml(emp.code)}" value="${fridayShifts}" /></div>
+            <div><label>عدد الجمع (تلقائي: ${autoFriday})</label><input type="number" min="0" data-field="fridayShifts" data-code="${escapeHtml(emp.code)}" value="${fridayShifts}" ${fridayDateFilter ? "disabled" : ""} /></div>
             <div><label>التكلفة</label><input type="text" value="${fridayCost}" readonly /></div>
           </div>
+          ${hasManualOverride ? `<div style="margin-top:8px"><button type="button" class="btn-off" style="padding:5px 8px;font-size:11px" data-reset-friday="${escapeHtml(emp.code)}">إعادة ضبط للتلقائي (${autoFriday})</button></div>` : ""}
         `;
         fridayFrag.appendChild(fCard);
       });
@@ -1363,7 +1422,7 @@
       if (fridayFrag.childNodes.length) {
         fridayList.appendChild(fridayFrag);
       } else {
-        fridayList.innerHTML = `<div class="muted">${rawLogs.length ? "لا توجد نتائج مطابقة في قائمة الجمعة." : "لا توجد بيانات جمعة معروضة."}</div>`;
+        fridayList.innerHTML = `<div class="muted">${(fridayQuery || fridayDateFilter) ? "لا توجد نتائج مطابقة في قائمة الجمعة." : "لا توجد بيانات جمعة معروضة."}</div>`;
       }
 
       filteredExceptionEmployees.forEach(emp => {
@@ -1372,6 +1431,8 @@
         const rangeDates = getEmployeeDateRange(emp);
 
         for (const date of rangeDates) {
+          if (exceptionsDateFilter && date !== exceptionsDateFilter) continue;
+
           const info = dayMap[date];
           if (isFridayDate(date) && !info) continue;
 
@@ -1431,7 +1492,7 @@
       if (missingFrag.childNodes.length) {
         missingList.appendChild(missingFrag);
       } else {
-        missingList.innerHTML = `<div class="muted">${exceptionsQuery ? "لا توجد تجاوزات مطابقة للبحث." : "لا توجد تجاوزات أو بصمات ناقصة معلقة."}</div>`;
+        missingList.innerHTML = `<div class="muted">${(exceptionsQuery || exceptionsDateFilter) ? "لا توجد تجاوزات مطابقة للبحث." : "لا توجد تجاوزات أو بصمات ناقصة معلقة."}</div>`;
       }
 
       document.getElementById("sumBaseSalary").textContent = sumBaseSalary.toFixed(0);
@@ -1566,6 +1627,13 @@
       recalculate();
     }
 
+    async function resetFridayOverride(code) {
+      const c = cleanCode(code);
+      delete state.fridayShifts[c];
+      await saveStateToDB();
+      recalculate();
+    }
+
     function exportCSV() {
       const rows = [...document.querySelectorAll("#empTable tr")].map(tr =>
         [...tr.children].map(td => `"${String(td.querySelector("input")?.value ?? td.innerText.replace(/\s+/g, " ").trim()).replace(/"/g, '""')}"`).join(",")
@@ -1649,7 +1717,9 @@
       document.getElementById("salarySearchFilter").addEventListener("input", renderSalariesTab);
       document.getElementById("leaveSearchFilter").addEventListener("input", renderLeavesTab);
       document.getElementById("fridaySearchFilter").addEventListener("input", recalculate);
+      document.getElementById("fridayDateFilter").addEventListener("change", recalculate);
       document.getElementById("exceptionsSearchFilter").addEventListener("input", recalculate);
+      document.getElementById("exceptionsDateFilter").addEventListener("change", recalculate);
 
       document.getElementById("btnCalcPayroll").addEventListener("click", calculatePayrollReport);
       document.getElementById("btnCalcPayrollSalaries").addEventListener("click", calculatePayrollReport);
@@ -1698,6 +1768,8 @@
           setOverride(btn.dataset.code, btn.dataset.date, btn.dataset.override);
         } else if (btn.dataset.deleteLeave) {
           deleteLeaveRecord(btn.dataset.deleteLeave);
+        } else if (btn.dataset.resetFriday) {
+          resetFridayOverride(btn.dataset.resetFriday);
         }
       });
     }
