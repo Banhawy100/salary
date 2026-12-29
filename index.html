@@ -1165,3 +1165,538 @@
           const leaveDatesSet = getLeaveDatesSet(emp.code);
           Object.keys(emp.byDay)
             .filter(d => d.startsWith(selectedMonth))
+            .sort()
+            .forEach(date => {
+              const info = dayMap[date];
+              if (!info) return;
+              const { firstIn, lastOut, rolloverOut, consumedAsPrevOut } = info;
+              if (!firstIn && consumedAsPrevOut && !lastOut) return;
+              const ref = firstIn || lastOut || rolloverOut;
+              if (!ref) return;
+
+              const shift = info.pairs?.[0]?.shift || detectShift(date, ref.dt);
+              const override = getDayOverride(emp.code, date, leaveDatesSet);
+
+              let statusText = "مكتمل";
+              let badgeClass = "badge-present";
+              let lateMins = 0;
+              let earlyMins = 0;
+
+              if (override === "mission") { statusText = "مأمورية"; badgeClass = "badge-mission"; }
+              else if (override === "leave") { statusText = "إجازة"; badgeClass = "badge-leave"; }
+              else if (override === "present") { statusText = "حاضر (مُصحح)"; badgeClass = "badge-present"; }
+              else if (override === "absent") { statusText = "غائب"; badgeClass = "badge-absent"; }
+              else if (rolloverOut) { statusText = `مُرحّل (${rolloverOut.date})`; badgeClass = "badge-rollover"; }
+              else if (!firstIn || !lastOut) {
+                statusText = consumedAsPrevOut ? "خروجه رُحّل لليوم السابق" : "بصمة ناقصة";
+                badgeClass = "badge-absent";
+              }
+
+              if (!["mission", "present", "leave", "absent"].includes(override || "")) {
+                if (firstIn) lateMins = calcLateMinutes(firstIn.dt, date, shift, graceIn);
+                const outRef = lastOut || rolloverOut;
+                if (outRef) earlyMins = calcEarlyOutMinutes(outRef.dt, date, shift, graceEarlyOut);
+              }
+
+              const effectiveOut = lastOut || rolloverOut;
+              const notes = [];
+              if (lateMins > 0) notes.push(`تأخير ${lateMins} د`);
+              if (earlyMins > 0) notes.push(`مبكر ${earlyMins} د`);
+
+              const tr = document.createElement("tr");
+              tr.innerHTML = `
+                <td>${escapeHtml(date)}</td>
+                <td><strong>${escapeHtml(emp.code)}</strong> ${escapeHtml(emp.name)}</td>
+                <td>${escapeHtml(shift)}</td>
+                <td class="log-row">${override && override !== "absent" ? "--" : escapeHtml(firstIn ? firstIn.time : "--")}</td>
+                <td class="log-row">${override && override !== "absent" ? "--" : escapeHtml(effectiveOut ? effectiveOut.time : "--")}</td>
+                <td>${escapeHtml(notes.length ? notes.join(" | ") : "منضبط")}</td>
+                <td><span class="badge ${badgeClass}">${escapeHtml(statusText)}</span></td>
+              `;
+              empFrag.appendChild(tr);
+            });
+        });
+      } else {
+        thead.innerHTML = `
+          <th>الكود / الاسم</th>
+          <th>الأيام</th>
+          <th>الغياب</th>
+          <th>تأخير (د)</th>
+          <th>الراتب</th>
+          <th>الحافز</th>
+          <th>خصم غياب</th>
+          <th>خصم تأخير</th>
+          <th>إضافي</th>
+          <th>الصافي</th>
+        `;
+
+        filteredEmployees.forEach(emp => {
+          let lateCount = 0;
+          let lateMinutes = 0;
+          let effectiveDays = 0;
+          let absentDays = 0;
+
+          const dayMap = resolvedByEmp[emp.code] || {};
+          const leaveDatesSet = getLeaveDatesSet(emp.code);
+          const rangeDates = getEmployeeDateRange(emp);
+
+          for (const date of rangeDates) {
+            const info = dayMap[date];
+            const override = getDayOverride(emp.code, date, leaveDatesSet);
+            const isExcused = override === "leave" || override === "mission" || override === "present";
+
+            if (!info) {
+              if (isFridayDate(date)) continue;
+              if (override === "absent") absentDays += 1;
+              else if (override === "mission" || override === "present") effectiveDays += 1;
+              continue;
+            }
+
+            const { firstIn, lastOut, rolloverOut, consumedAsPrevOut } = info;
+            if (!firstIn && consumedAsPrevOut && !lastOut) continue;
+
+            const ref = firstIn || lastOut || rolloverOut;
+            if (!ref) continue;
+            const shift = info.pairs?.[0]?.shift || detectShift(date, ref.dt);
+
+            if (override === "absent") absentDays += 1;
+            else if (!isExcused) effectiveDays += 1;
+
+            if (!isExcused && override !== "absent" && firstIn) {
+              const mins = calcLateMinutes(firstIn.dt, date, shift, graceIn);
+              if (mins > 0) {
+                lateCount += 1;
+                lateMinutes += mins;
+              }
+            }
+          }
+
+          const applyLate = state.applyLate[emp.code] ?? true;
+          const baseSalary = Number(state.baseSalary[emp.code] || 0);
+          const bonus = Number(state.bonus[emp.code] || 0);
+          const otDay = Number(state.otDay[emp.code] || 0);
+          const otNight = Number(state.otNight[emp.code] || 0);
+
+          const absenceDeduction = absentDays * (baseSalary / monthDaysDivisor);
+          const lateDeduction = applyLate ? lateMinutes * lateRate : 0;
+          const hourly = (baseSalary / monthDaysDivisor) / dailyWorkHours;
+          const otPay = (otDay * hourly * multDay) + (otNight * hourly * multNight);
+          const netWithoutFriday = Math.max(0, baseSalary + bonus + otPay - absenceDeduction - lateDeduction);
+
+          computedEmployeesMap[emp.code] = {
+            emp, effectiveDays, absentDays, lateCount, lateMinutes,
+            baseSalary, bonus, absenceDeduction, lateDeduction, otPay, netWithoutFriday
+          };
+
+          sumBaseSalary += baseSalary;
+          sumBonus += bonus;
+          sumAbsenceDed += absenceDeduction;
+          sumLateDed += lateDeduction;
+          sumNetSalary += netWithoutFriday;
+
+          const tr = document.createElement("tr");
+          tr.innerHTML = `
+            <td><strong>${escapeHtml(emp.code)}</strong> — ${escapeHtml(emp.name)}</td>
+            <td>${effectiveDays}</td>
+            <td>${absentDays}</td>
+            <td>${lateMinutes}</td>
+            <td><input type="number" class="mini-input" data-field="baseSalary" data-code="${escapeHtml(emp.code)}" value="${baseSalary}" /></td>
+            <td><input type="number" class="mini-input" data-field="bonus" data-code="${escapeHtml(emp.code)}" value="${bonus}" /></td>
+            <td>${absenceDeduction.toFixed(0)}</td>
+            <td>
+              <button type="button" class="${applyLate ? "btn-on" : "btn-off"}" style="width:auto;padding:4px 8px;font-size:11px" data-action="toggle-late" data-code="${escapeHtml(emp.code)}">
+                ${lateDeduction.toFixed(0)} ${applyLate ? "✓" : "✕"}
+              </button>
+            </td>
+            <td>${otPay.toFixed(0)}</td>
+            <td><strong>${netWithoutFriday.toFixed(0)}</strong></td>
+          `;
+          empFrag.appendChild(tr);
+        });
+      }
+
+      tbody.innerHTML = "";
+      if (empFrag.childNodes.length) {
+        tbody.appendChild(empFrag);
+      } else {
+        tbody.innerHTML = `<tr><td colspan="10" class="muted" style="text-align:center;padding:18px">${rawLogs.length ? "لا توجد نتائج مطابقة." : "ارفع ملفات الدخول والخروج من القائمة الجانبية للبدء."}</td></tr>`;
+      }
+
+      filteredFridayEmployees.forEach(emp => {
+        const fridayDates = Object.keys(resolvedByEmp[emp.code] || {}).sort().filter(isFridayDate);
+        const autoFriday = fridayDates.length;
+        const fridayShifts = Number(state.fridayShifts[emp.code] ?? autoFriday);
+        const fridayCost = fridayShifts * fridayRate;
+        totalFridayShifts += fridayShifts;
+        totalFridayCost += fridayCost;
+
+        const fCard = document.createElement("div");
+        fCard.className = "friday-card";
+        fCard.innerHTML = `
+          <div style="display:flex;justify-content:space-between">
+            <strong>${escapeHtml(emp.name)}</strong>
+            <span class="muted">#${escapeHtml(emp.code)}</span>
+          </div>
+          <div class="dates-box">${fridayDates.length ? escapeHtml(fridayDates.join("، ")) : "لا توجد جمع مسجلة"}</div>
+          <div class="grid" style="margin-top:8px">
+            <div><label>عدد الجمع</label><input type="number" min="0" data-field="fridayShifts" data-code="${escapeHtml(emp.code)}" value="${fridayShifts}" /></div>
+            <div><label>التكلفة</label><input type="text" value="${fridayCost}" readonly /></div>
+          </div>
+        `;
+        fridayFrag.appendChild(fCard);
+      });
+
+      fridayList.innerHTML = "";
+      if (fridayFrag.childNodes.length) {
+        fridayList.appendChild(fridayFrag);
+      } else {
+        fridayList.innerHTML = `<div class="muted">${rawLogs.length ? "لا توجد نتائج مطابقة في قائمة الجمعة." : "لا توجد بيانات جمعة معروضة."}</div>`;
+      }
+
+      filteredExceptionEmployees.forEach(emp => {
+        const dayMap = resolvedByEmp[emp.code] || {};
+        const leaveDatesSet = getLeaveDatesSet(emp.code);
+        const rangeDates = getEmployeeDateRange(emp);
+
+        for (const date of rangeDates) {
+          const info = dayMap[date];
+          if (isFridayDate(date) && !info) continue;
+
+          const override = getDayOverride(emp.code, date, leaveDatesSet);
+          if (override) continue;
+
+          if (!info) {
+            missingCount += 1;
+            const item = document.createElement("div");
+            item.className = "missing-item";
+            item.innerHTML = `
+              <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
+                <strong>${escapeHtml(emp.name)} (#${escapeHtml(emp.code)})</strong>
+                <span class="muted">${escapeHtml(date)} - لا توجد بصمة (غياب / إجازة)</span>
+              </div>
+              <div class="missing-actions">
+                <button type="button" data-override="mission" data-code="${escapeHtml(emp.code)}" data-date="${escapeHtml(date)}">مأمورية</button>
+                <button type="button" class="btn-on" data-override="present" data-code="${escapeHtml(emp.code)}" data-date="${escapeHtml(date)}">حاضر</button>
+                <button type="button" style="background:#4f46e5" data-override="leave" data-code="${escapeHtml(emp.code)}" data-date="${escapeHtml(date)}">إجازة</button>
+                <button type="button" class="btn-danger" data-override="absent" data-code="${escapeHtml(emp.code)}" data-date="${escapeHtml(date)}">غائب</button>
+              </div>
+            `;
+            missingFrag.appendChild(item);
+            continue;
+          }
+
+          const { firstIn, lastOut, rolloverOut, consumedAsPrevOut } = info;
+          if (!firstIn && consumedAsPrevOut && !lastOut) continue;
+
+          const hasPairedNightOut = info.pairs?.some(p => p.inLog && p.outLog);
+          const isMissing = (!firstIn || !lastOut) && !rolloverOut && !hasPairedNightOut;
+
+          if (isMissing) {
+            const ref = firstIn || lastOut || rolloverOut;
+            const shift = ref ? detectShift(date, ref.dt) : "أولى";
+            missingCount += 1;
+            const item = document.createElement("div");
+            item.className = "missing-item";
+            item.innerHTML = `
+              <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
+                <strong>${escapeHtml(emp.name)} (#${escapeHtml(emp.code)})</strong>
+                <span class="muted">${escapeHtml(date)} - ${escapeHtml(shift)} (دخول: ${escapeHtml(firstIn?.time || "مفقود")} | خروج: ${escapeHtml(lastOut?.time || "مفقود")})</span>
+              </div>
+              <div class="missing-actions">
+                <button type="button" data-override="mission" data-code="${escapeHtml(emp.code)}" data-date="${escapeHtml(date)}">مأمورية</button>
+                <button type="button" class="btn-on" data-override="present" data-code="${escapeHtml(emp.code)}" data-date="${escapeHtml(date)}">حاضر</button>
+                <button type="button" style="background:#4f46e5" data-override="leave" data-code="${escapeHtml(emp.code)}" data-date="${escapeHtml(date)}">إجازة</button>
+                <button type="button" class="btn-danger" data-override="absent" data-code="${escapeHtml(emp.code)}" data-date="${escapeHtml(date)}">غائب</button>
+              </div>
+            `;
+            missingFrag.appendChild(item);
+          }
+        }
+      });
+
+      missingList.innerHTML = "";
+      if (missingFrag.childNodes.length) {
+        missingList.appendChild(missingFrag);
+      } else {
+        missingList.innerHTML = `<div class="muted">${exceptionsQuery ? "لا توجد تجاوزات مطابقة للبحث." : "لا توجد تجاوزات أو بصمات ناقصة معلقة."}</div>`;
+      }
+
+      document.getElementById("sumBaseSalary").textContent = sumBaseSalary.toFixed(0);
+      document.getElementById("sumBonus").textContent = sumBonus.toFixed(0);
+      document.getElementById("sumAbsenceDed").textContent = sumAbsenceDed.toFixed(0);
+      document.getElementById("sumLateDed").textContent = sumLateDed.toFixed(0);
+      document.getElementById("sumNetSalary").textContent = sumNetSalary.toFixed(0);
+      document.getElementById("statPayrollNet").textContent = sumNetSalary.toFixed(0);
+
+      document.getElementById("fridayTotalShifts").textContent = totalFridayShifts;
+      document.getElementById("fridayTotalCost").textContent = totalFridayCost;
+
+      document.getElementById("pillEmp").textContent = filteredEmployees.length;
+      document.getElementById("pillFriday").textContent = totalFridayShifts;
+      document.getElementById("pillMissing").textContent = missingCount;
+
+      document.getElementById("statEmp").textContent = filteredEmployees.length;
+      document.getElementById("statFriday").textContent = totalFridayShifts;
+      document.getElementById("statMissing").textContent = missingCount;
+
+      if (currentTab === "salaries") renderSalariesTab();
+      if (currentTab === "leaves") renderLeavesTab();
+    }
+
+    function calculatePayrollReport() {
+      document.getElementById("monthFilter").value = "";
+      recalculate();
+      switchTab("employees");
+      showStatus("تم احتساب الرواتب بعد خصم الغياب والتأخير وتطبيق الإجازات والتجاوزات.");
+    }
+
+    function renderSalariesTab() {
+      const q = document.getElementById("salarySearchFilter")?.value || "";
+      const tbody = document.getElementById("salariesBody");
+      if (!tbody) return;
+
+      const rows = Object.values(computedEmployeesMap).filter(x => matchesQuery(x.emp, q));
+      if (!rows.length) {
+        tbody.innerHTML = `<tr><td colspan="8" class="muted" style="text-align:center;padding:16px">لا توجد بيانات موظفين مطابقة.</td></tr>`;
+        return;
+      }
+
+      const frag = document.createDocumentFragment();
+      for (const r of rows) {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td><strong>${escapeHtml(r.emp.code)}</strong> — ${escapeHtml(r.emp.name)}</td>
+          <td><input type="number" class="mini-input" data-field="baseSalary" data-code="${escapeHtml(r.emp.code)}" value="${r.baseSalary}" /></td>
+          <td><input type="number" class="mini-input" data-field="bonus" data-code="${escapeHtml(r.emp.code)}" value="${r.bonus}" /></td>
+          <td>${r.effectiveDays}</td>
+          <td>${r.absentDays}</td>
+          <td>${r.absenceDeduction.toFixed(0)}</td>
+          <td>${r.lateDeduction.toFixed(0)}</td>
+          <td><strong>${r.netWithoutFriday.toFixed(0)}</strong></td>
+        `;
+        frag.appendChild(tr);
+      }
+      tbody.innerHTML = "";
+      tbody.appendChild(frag);
+    }
+
+    function renderLeavesTab() {
+      const q = document.getElementById("leaveSearchFilter")?.value || "";
+      const balBody = document.getElementById("leaveBalancesBody");
+      const recBody = document.getElementById("leaveRecordsBody");
+      if (!balBody || !recBody) return;
+
+      const codesMap = new Map();
+      for (const l of rawLogs) codesMap.set(cleanCode(l.code), l.name);
+      for (const r of state.leaveRecords) {
+        const c = cleanCode(r.code);
+        if (!codesMap.has(c)) codesMap.set(c, `موظف ${c}`);
+      }
+
+      const emps = [...codesMap.entries()]
+        .map(([code, name]) => ({ code, name }))
+        .filter(e => matchesQuery(e, q));
+
+      const balFrag = document.createDocumentFragment();
+      for (const emp of emps) {
+        const used = getEmployeeLeaveStats(emp.code);
+        const qCasual = getLeaveQuota(emp.code, "casual");
+        const qAnnual = getLeaveQuota(emp.code, "annual");
+        const qSick = getLeaveQuota(emp.code, "sick");
+        const qOff = getLeaveQuota(emp.code, "official_compensatory");
+
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td><strong>${escapeHtml(emp.code)}</strong> — ${escapeHtml(emp.name)}</td>
+          <td><input type="number" class="mini-input" data-quota-type="casual" data-code="${escapeHtml(emp.code)}" value="${qCasual}" /> / ${used.casual} / <strong>${(qCasual - used.casual).toFixed(1)}</strong></td>
+          <td><input type="number" class="mini-input" data-quota-type="annual" data-code="${escapeHtml(emp.code)}" value="${qAnnual}" /> / ${used.annual} / <strong>${(qAnnual - used.annual).toFixed(1)}</strong></td>
+          <td><input type="number" class="mini-input" data-quota-type="sick" data-code="${escapeHtml(emp.code)}" value="${qSick}" /> / ${used.sick} / <strong>${(qSick - used.sick).toFixed(1)}</strong></td>
+          <td><input type="number" class="mini-input" data-quota-type="official_compensatory" data-code="${escapeHtml(emp.code)}" value="${qOff}" /> / ${used.official_compensatory} / <strong>${(qOff - used.official_compensatory).toFixed(1)}</strong></td>
+        `;
+        balFrag.appendChild(tr);
+      }
+      balBody.innerHTML = "";
+      balBody.appendChild(balFrag);
+
+      if (!state.leaveRecords.length) {
+        recBody.innerHTML = `<tr><td colspan="5" class="muted" style="text-align:center;padding:14px">لا توجد إجازات مسجلة.</td></tr>`;
+        return;
+      }
+
+      const recFrag = document.createDocumentFragment();
+      for (const r of [...state.leaveRecords].reverse()) {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td><strong>${escapeHtml(r.code)}</strong></td>
+          <td>${escapeHtml(r.date)}</td>
+          <td>${escapeHtml(LEAVE_LABELS[r.type] || r.type)}</td>
+          <td>${escapeHtml(r.days)}</td>
+          <td><button type="button" class="btn-danger" style="width:auto;padding:4px 10px;font-size:11px" data-delete-leave="${escapeHtml(r.id)}">حذف</button></td>
+        `;
+        recFrag.appendChild(tr);
+      }
+      recBody.innerHTML = "";
+      recBody.appendChild(recFrag);
+    }
+
+    async function toggleLate(code) {
+      const c = cleanCode(code);
+      state.applyLate[c] = !(state.applyLate[c] ?? true);
+      await saveStateToDB();
+      recalculate();
+    }
+
+    async function setField(bucket, code, val) {
+      const c = cleanCode(code);
+      state[bucket][c] = Number(val || 0);
+      await saveStateToDB();
+      recalculate();
+    }
+
+    function exportCSV() {
+      const rows = [...document.querySelectorAll("#empTable tr")].map(tr =>
+        [...tr.children].map(td => `"${String(td.querySelector("input")?.value ?? td.innerText.replace(/\s+/g, " ").trim()).replace(/"/g, '""')}"`).join(",")
+      );
+      const blob = new Blob(["\uFEFF" + rows.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "master_payroll_report.csv";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function exportDB() {
+      const backup = {
+        version: 11,
+        state,
+        logsCount: rawLogs.length,
+        logs: rawLogs.map(l => ({ code: l.code, name: l.name, date: l.date, time: l.time, type: l.type }))
+      };
+      const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "system_backup.json";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showStatus("تم حفظ نسخة احتياطية كاملة (الإعدادات + الإجازات + الرواتب + البصمات).");
+    }
+
+    async function importDB(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      try {
+        const parsed = JSON.parse(await file.text());
+        state = migrateStateKeys(parsed.state || parsed);
+        await saveStateToDB();
+        if (Array.isArray(parsed.logs)) {
+          const restoredLogs = parsed.logs.map(l => ({
+            code: cleanCode(l.code),
+            name: l.name,
+            date: l.date,
+            time: l.time,
+            type: l.type || "unknown",
+            dt: new Date(`${l.date}T${l.time}`)
+          }));
+          await appendLogsToDB(restoredLogs);
+        }
+        recalculate();
+        showStatus("تم استرجاع بيانات النظام بنجاح.");
+      } catch {
+        alert("ملف الاسترجاع غير صالح.");
+      }
+      e.target.value = "";
+    }
+
+    async function clearAllData() {
+      if (!confirm("سيتم مسح جميع الإعدادات والتعديلات والإجازات وسجلات البصمة المخزنة. هل أنت متأكد؟")) return;
+      const db = await initDB();
+      const tx = db.transaction([STORE_NAME, LOGS_STORE], "readwrite");
+      tx.objectStore(STORE_NAME).clear();
+      tx.objectStore(LOGS_STORE).clear();
+      await new Promise((resolve, reject) => {
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+      rawLogs = [];
+      state = { applyLate: {}, baseSalary: {}, bonus: {}, fridayShifts: {}, otDay: {}, otNight: {}, overrides: {}, leaveQuotas: {}, leaveRecords: [] };
+      document.getElementById("logCountLabel").textContent = "السجلات المحفوظة: 0";
+      recalculate();
+      showStatus("تم مسح الذاكرة وسجلات البصمة بالكامل.");
+    }
+
+    function bindEvents() {
+      document.querySelectorAll(".nav-btn").forEach(btn => {
+        btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+      });
+
+      document.getElementById("searchFilter").addEventListener("input", recalculate);
+      document.getElementById("monthFilter").addEventListener("change", recalculate);
+      document.getElementById("salarySearchFilter").addEventListener("input", renderSalariesTab);
+      document.getElementById("leaveSearchFilter").addEventListener("input", renderLeavesTab);
+      document.getElementById("fridaySearchFilter").addEventListener("input", recalculate);
+      document.getElementById("exceptionsSearchFilter").addEventListener("input", recalculate);
+
+      document.getElementById("btnCalcPayroll").addEventListener("click", calculatePayrollReport);
+      document.getElementById("btnCalcPayrollSalaries").addEventListener("click", calculatePayrollReport);
+      document.getElementById("btnClearEmpFilters").addEventListener("click", () => clearFilters("employees"));
+      document.getElementById("btnClearFridayFilter").addEventListener("click", () => clearFilters("friday"));
+      document.getElementById("btnClearExceptionsFilter").addEventListener("click", () => clearFilters("exceptions"));
+      document.getElementById("btnExportCSV").addEventListener("click", exportCSV);
+      document.getElementById("btnAddLeave").addEventListener("click", addLeaveRecord);
+      document.getElementById("btnRecalcSettings").addEventListener("click", recalculate);
+      document.getElementById("btnExportDB").addEventListener("click", exportDB);
+      document.getElementById("btnImportDB").addEventListener("click", () => document.getElementById("importFile").click());
+      document.getElementById("importFile").addEventListener("change", importDB);
+      document.getElementById("btnClearAll").addEventListener("click", clearAllData);
+
+      document.getElementById("fileIn").addEventListener("change", async (e) => {
+        const f = e.target.files[0];
+        if (!f) return;
+        await appendLogsToDB(parseLogs(await f.text(), "in"));
+        e.target.value = "";
+        recalculate();
+      });
+
+      document.getElementById("fileOut").addEventListener("change", async (e) => {
+        const f = e.target.files[0];
+        if (!f) return;
+        await appendLogsToDB(parseLogs(await f.text(), "out"));
+        e.target.value = "";
+        recalculate();
+      });
+
+      // Event Delegation للـ inputs والأزرار الديناميكية
+      document.addEventListener("change", (e) => {
+        const target = e.target;
+        if (target.matches("input[data-field][data-code]")) {
+          setField(target.dataset.field, target.dataset.code, target.value);
+        } else if (target.matches("input[data-quota-type][data-code]")) {
+          setLeaveQuota(target.dataset.code, target.dataset.quotaType, target.value);
+        }
+      });
+
+      document.addEventListener("click", (e) => {
+        const btn = e.target.closest("button");
+        if (!btn) return;
+        if (btn.dataset.action === "toggle-late") {
+          toggleLate(btn.dataset.code);
+        } else if (btn.dataset.override) {
+          setOverride(btn.dataset.code, btn.dataset.date, btn.dataset.override);
+        } else if (btn.dataset.deleteLeave) {
+          deleteLeaveRecord(btn.dataset.deleteLeave);
+        }
+      });
+    }
+
+    window.addEventListener("DOMContentLoaded", async () => {
+      bindEvents();
+      resetFiltersOnStart();
+      await loadStateFromDB();
+      await loadLogsFromDB();
+      recalculate();
+    });
+  </script>
+</body>
+</html>
