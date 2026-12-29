@@ -385,6 +385,7 @@
                 <option value="annual">اعتيادي</option>
                 <option value="sick">مرضي</option>
                 <option value="official_compensatory">بدل إجازة رسمية</option>
+                <option value="mission">مأمورية</option>
               </select>
             </div>
             <div>
@@ -490,8 +491,8 @@
               <input type="text" id="exceptionsSearchFilter" placeholder="اكتب كود أو اسم الموظف..." />
             </div>
             <div class="filter-group" style="max-width:210px;">
-              <label for="exceptionsDateFilter">فلتر بالتاريخ</label>
-              <input type="date" id="exceptionsDateFilter" />
+              <label for="exceptionsMonthFilter">فلتر بالشهر</label>
+              <input type="month" id="exceptionsMonthFilter" />
             </div>
             <div style="min-width:120px;">
               <button type="button" class="btn-off" id="btnClearExceptionsFilter">مسح البحث</button>
@@ -538,7 +539,8 @@
       casual: "عارضة",
       annual: "اعتيادي",
       sick: "مرضي",
-      official_compensatory: "بدل إجازة رسمية"
+      official_compensatory: "بدل إجازة رسمية",
+      mission: "مأمورية"
     };
 
     const DEFAULT_LEAVE_QUOTAS = {
@@ -656,7 +658,13 @@
       const key = getOverrideKey(code, date);
       if (state.overrides[key]) return state.overrides[key];
       const leaves = leaveDatesSet || getLeaveDatesSet(code);
-      if (leaves.has(date)) return "leave";
+      if (leaves.has(date)) {
+        const target = cleanCode(code);
+        const rec = (state.leaveRecords || []).find(
+          r => cleanCode(r.code) === target && r.date === date
+        );
+        return rec?.type === "mission" ? "mission" : "leave";
+      }
       return null;
     }
 
@@ -836,7 +844,7 @@
       [
         "searchFilter", "monthFilter",
         "fridaySearchFilter", "fridayMonthFilter", "fridayDateFrom", "fridayDateTo",
-        "exceptionsSearchFilter", "exceptionsDateFilter",
+        "exceptionsSearchFilter", "exceptionsMonthFilter",
         "salarySearchFilter", "leaveSearchFilter"
       ].forEach(id => { const el = document.getElementById(id); if (el) el.value = ""; });
     }
@@ -854,7 +862,7 @@
       }
       if (section === "exceptions" || section === "all") {
         document.getElementById("exceptionsSearchFilter").value = "";
-        document.getElementById("exceptionsDateFilter").value = "";
+        document.getElementById("exceptionsMonthFilter").value = "";
       }
       recalculate();
     }
@@ -1092,22 +1100,26 @@
       if (!code || !date || days <= 0) return alert("يرجى إدخال الكود والتاريخ وعدد الأيام بشكل صحيح.");
 
       state.leaveRecords.push({ id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, code, type, date, days });
-      state.overrides[getOverrideKey(code, date)] = "leave";
+      state.overrides[getOverrideKey(code, date)] = type === "mission" ? "mission" : "leave";
       await saveStateToDB();
       recalculate();
       renderLeavesTab();
-      showStatus("تم تسجيل الإجازة وتحديث الرصيد والتجاوزات.");
+      showStatus(type === "mission"
+        ? "تم تسجيل المأمورية وإزالة اليوم من التجاوزات والبصمات."
+        : "تم تسجيل الإجازة وتحديث الرصيد والتجاوزات.");
     }
 
     async function deleteLeaveRecord(id) {
       const rec = state.leaveRecords.find(r => r.id === id);
       state.leaveRecords = state.leaveRecords.filter(r => r.id !== id);
       if (rec) {
-        const stillHasLeaveOnDate = state.leaveRecords.some(
+        const remainingRec = state.leaveRecords.find(
           r => cleanCode(r.code) === cleanCode(rec.code) && r.date === rec.date
         );
-        if (!stillHasLeaveOnDate) {
+        if (!remainingRec) {
           delete state.overrides[getOverrideKey(rec.code, rec.date)];
+        } else {
+          state.overrides[getOverrideKey(rec.code, rec.date)] = remainingRec.type === "mission" ? "mission" : "leave";
         }
       }
       await saveStateToDB();
@@ -1142,7 +1154,7 @@
       const fridayDateFrom = document.getElementById("fridayDateFrom")?.value || "";
       const fridayDateTo = document.getElementById("fridayDateTo")?.value || "";
       const exceptionsQuery = document.getElementById("exceptionsSearchFilter").value || "";
-      const exceptionsDateFilter = document.getElementById("exceptionsDateFilter")?.value || "";
+      const exceptionsMonthFilter = document.getElementById("exceptionsMonthFilter")?.value || "";
       const selectedMonth = document.getElementById("monthFilter").value || "";
 
       const employees = {};
@@ -1439,7 +1451,7 @@
         const rangeDates = getEmployeeDateRange(emp);
 
         for (const date of rangeDates) {
-          if (exceptionsDateFilter && date !== exceptionsDateFilter) continue;
+          if (exceptionsMonthFilter && !date.startsWith(exceptionsMonthFilter)) continue;
 
           const info = dayMap[date];
           if (isFridayDate(date) && !info) continue;
@@ -1500,7 +1512,7 @@
       if (missingFrag.childNodes.length) {
         missingList.appendChild(missingFrag);
       } else {
-        missingList.innerHTML = `<div class="muted">${(exceptionsQuery || exceptionsDateFilter) ? "لا توجد تجاوزات مطابقة للبحث." : "لا توجد تجاوزات أو بصمات ناقصة معلقة."}</div>`;
+        missingList.innerHTML = `<div class="muted">${(exceptionsQuery || exceptionsMonthFilter) ? "لا توجد تجاوزات مطابقة للبحث." : "لا توجد تجاوزات أو بصمات ناقصة معلقة."}</div>`;
       }
 
       document.getElementById("sumBaseSalary").textContent = sumBaseSalary.toFixed(0);
@@ -1729,7 +1741,7 @@
       document.getElementById("fridayDateFrom").addEventListener("change", recalculate);
       document.getElementById("fridayDateTo").addEventListener("change", recalculate);
       document.getElementById("exceptionsSearchFilter").addEventListener("input", recalculate);
-      document.getElementById("exceptionsDateFilter").addEventListener("change", recalculate);
+      document.getElementById("exceptionsMonthFilter").addEventListener("change", recalculate);
 
       document.getElementById("btnCalcPayroll").addEventListener("click", calculatePayrollReport);
       document.getElementById("btnCalcPayrollSalaries").addEventListener("click", calculatePayrollReport);
