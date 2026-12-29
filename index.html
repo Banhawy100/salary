@@ -447,16 +447,24 @@
       <section id="sec-friday" class="section">
         <div class="card">
           <h3 style="margin-top:0">قائمة الجمعة المنفصلة وتواريخ الحضور</h3>
-          <p class="muted">تحسب بمعزل تام عن المرتب الأساسي والحافز مع عرض تواريخ الجمع الفعلية لكل موظف (باستثناء الأيام المستهلكة لليوم السابق أو الغياب/الإجازة).</p>
+          <p class="muted">تحسب بمعزل تام عن المرتب الأساسي والحافز، والإجمالي يطابق عدد تواريخ الجمع المسجلة فعلياً لكل موظف.</p>
 
           <div class="filter-bar">
             <div class="filter-group">
               <label for="fridaySearchFilter">بحث في قائمة الجمعة (الكود الدقيق أو الاسم)</label>
               <input type="text" id="fridaySearchFilter" placeholder="اكتب كود أو اسم الموظف..." />
             </div>
-            <div class="filter-group" style="max-width:210px;">
-              <label for="fridayDateFilter">فلتر بالتاريخ (يوم جمعة)</label>
-              <input type="date" id="fridayDateFilter" />
+            <div class="filter-group" style="max-width:175px;">
+              <label for="fridayMonthFilter">الشهر فقط (بدون أيام)</label>
+              <input type="month" id="fridayMonthFilter" />
+            </div>
+            <div class="filter-group" style="max-width:175px;">
+              <label for="fridayDateFrom">من تاريخ</label>
+              <input type="date" id="fridayDateFrom" />
+            </div>
+            <div class="filter-group" style="max-width:175px;">
+              <label for="fridayDateTo">إلى تاريخ</label>
+              <input type="date" id="fridayDateTo" />
             </div>
             <div style="min-width:120px;">
               <button type="button" class="btn-off" id="btnClearFridayFilter">مسح البحث</button>
@@ -827,7 +835,7 @@
     function resetFiltersOnStart() {
       [
         "searchFilter", "monthFilter",
-        "fridaySearchFilter", "fridayDateFilter",
+        "fridaySearchFilter", "fridayMonthFilter", "fridayDateFrom", "fridayDateTo",
         "exceptionsSearchFilter", "exceptionsDateFilter",
         "salarySearchFilter", "leaveSearchFilter"
       ].forEach(id => { const el = document.getElementById(id); if (el) el.value = ""; });
@@ -840,7 +848,9 @@
       }
       if (section === "friday" || section === "all") {
         document.getElementById("fridaySearchFilter").value = "";
-        document.getElementById("fridayDateFilter").value = "";
+        document.getElementById("fridayMonthFilter").value = "";
+        document.getElementById("fridayDateFrom").value = "";
+        document.getElementById("fridayDateTo").value = "";
       }
       if (section === "exceptions" || section === "all") {
         document.getElementById("exceptionsSearchFilter").value = "";
@@ -1128,7 +1138,9 @@
 
       const empQuery = document.getElementById("searchFilter").value || "";
       const fridayQuery = document.getElementById("fridaySearchFilter").value || "";
-      const fridayDateFilter = document.getElementById("fridayDateFilter")?.value || "";
+      const fridayMonthFilter = document.getElementById("fridayMonthFilter")?.value || "";
+      const fridayDateFrom = document.getElementById("fridayDateFrom")?.value || "";
+      const fridayDateTo = document.getElementById("fridayDateTo")?.value || "";
       const exceptionsQuery = document.getElementById("exceptionsSearchFilter").value || "";
       const exceptionsDateFilter = document.getElementById("exceptionsDateFilter")?.value || "";
       const selectedMonth = document.getElementById("monthFilter").value || "";
@@ -1355,47 +1367,43 @@
         tbody.innerHTML = `<tr><td colspan="10" class="muted" style="text-align:center;padding:18px">${rawLogs.length ? "لا توجد نتائج مطابقة." : "ارفع ملفات الدخول والخروج من القائمة الجانبية للبدء."}</td></tr>`;
       }
 
+      const hasFridayDateFilter = Boolean(fridayMonthFilter || fridayDateFrom || fridayDateTo);
+
       filteredFridayEmployees.forEach(emp => {
         const dayMap = resolvedByEmp[emp.code] || {};
         const leaveDatesSet = getLeaveDatesSet(emp.code);
 
-        const attendedFridayEntries = Object.keys(dayMap)
+        const attendedFridayDates = Object.keys(dayMap)
           .sort()
           .filter(isFridayDate)
-          .map(date => {
+          .filter(date => {
             const info = dayMap[date];
             const override = getDayOverride(emp.code, date, leaveDatesSet);
 
-            if (!info || override === "absent" || override === "leave") return null;
-            if (!info.firstIn && info.consumedAsPrevOut && !info.lastOut) return null;
+            if (!info || override === "absent" || override === "leave") return false;
+            if (!info.firstIn && info.consumedAsPrevOut && !info.lastOut) return false;
 
-            const hasAttendance =
+            return (
               override === "present" ||
               override === "mission" ||
               Boolean(info.firstIn) ||
               Boolean(info.lastOut) ||
-              Boolean(info.rolloverOut);
-
-            if (!hasAttendance) return null;
-
-            const shiftCount = Math.max(
-              1,
-              (info.pairs || []).filter(p => p.inLog || p.outLog).length
+              Boolean(info.rolloverOut)
             );
+          });
 
-            return { date, shiftCount };
-          })
-          .filter(Boolean);
+        const fridayDates = attendedFridayDates.filter(date => {
+          if (fridayMonthFilter && !date.startsWith(fridayMonthFilter)) return false;
+          if (fridayDateFrom && date < fridayDateFrom) return false;
+          if (fridayDateTo && date > fridayDateTo) return false;
+          return true;
+        });
 
-        const visibleFridayEntries = fridayDateFilter
-          ? attendedFridayEntries.filter(x => x.date === fridayDateFilter)
-          : attendedFridayEntries;
+        if (hasFridayDateFilter && !fridayDates.length) return;
 
-        if (fridayDateFilter && !visibleFridayEntries.length) return;
-
-        const fridayDates = visibleFridayEntries.map(x => x.date);
-        const autoFriday = visibleFridayEntries.reduce((s, x) => s + x.shiftCount, 0);
-        const hasManualOverride = !fridayDateFilter && state.fridayShifts[emp.code] !== undefined;
+        // قاعدة عامة للجميع: إجمالي عدد الجمع = عدد تواريخ الجمع المسجلة فعلياً
+        const autoFriday = fridayDates.length;
+        const hasManualOverride = !hasFridayDateFilter && state.fridayShifts[emp.code] !== undefined;
         const fridayShifts = Number(hasManualOverride ? state.fridayShifts[emp.code] : autoFriday);
         const fridayCost = fridayShifts * fridayRate;
         totalFridayShifts += fridayShifts;
@@ -1410,7 +1418,7 @@
           </div>
           <div class="dates-box">${fridayDates.length ? escapeHtml(fridayDates.join("، ")) : "لا توجد جمع حاضرة مسجلة"}</div>
           <div class="grid" style="margin-top:8px">
-            <div><label>عدد الجمع (تلقائي: ${autoFriday})</label><input type="number" min="0" data-field="fridayShifts" data-code="${escapeHtml(emp.code)}" value="${fridayShifts}" ${fridayDateFilter ? "disabled" : ""} /></div>
+            <div><label>عدد الجمع (تلقائي: ${autoFriday})</label><input type="number" min="0" data-field="fridayShifts" data-code="${escapeHtml(emp.code)}" value="${fridayShifts}" ${hasFridayDateFilter ? "disabled" : ""} /></div>
             <div><label>التكلفة</label><input type="text" value="${fridayCost}" readonly /></div>
           </div>
           ${hasManualOverride ? `<div style="margin-top:8px"><button type="button" class="btn-off" style="padding:5px 8px;font-size:11px" data-reset-friday="${escapeHtml(emp.code)}">إعادة ضبط للتلقائي (${autoFriday})</button></div>` : ""}
@@ -1422,7 +1430,7 @@
       if (fridayFrag.childNodes.length) {
         fridayList.appendChild(fridayFrag);
       } else {
-        fridayList.innerHTML = `<div class="muted">${(fridayQuery || fridayDateFilter) ? "لا توجد نتائج مطابقة في قائمة الجمعة." : "لا توجد بيانات جمعة معروضة."}</div>`;
+        fridayList.innerHTML = `<div class="muted">${(fridayQuery || hasFridayDateFilter) ? "لا توجد نتائج مطابقة في قائمة الجمعة." : "لا توجد بيانات جمعة معروضة."}</div>`;
       }
 
       filteredExceptionEmployees.forEach(emp => {
@@ -1717,7 +1725,9 @@
       document.getElementById("salarySearchFilter").addEventListener("input", renderSalariesTab);
       document.getElementById("leaveSearchFilter").addEventListener("input", renderLeavesTab);
       document.getElementById("fridaySearchFilter").addEventListener("input", recalculate);
-      document.getElementById("fridayDateFilter").addEventListener("change", recalculate);
+      document.getElementById("fridayMonthFilter").addEventListener("change", recalculate);
+      document.getElementById("fridayDateFrom").addEventListener("change", recalculate);
+      document.getElementById("fridayDateTo").addEventListener("change", recalculate);
       document.getElementById("exceptionsSearchFilter").addEventListener("input", recalculate);
       document.getElementById("exceptionsDateFilter").addEventListener("change", recalculate);
 
